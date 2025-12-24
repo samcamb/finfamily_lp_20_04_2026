@@ -1,0 +1,187 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, format } from 'date-fns';
+
+export type PeriodFilter = 'this-month' | 'last-month' | 'year';
+
+export interface Transaction {
+  id: string;
+  amount: number;
+  description: string | null;
+  date: string;
+  category_id: string | null;
+  household_id: string;
+  created_by_profile_id: string | null;
+  receipt_url: string | null;
+  created_at: string;
+  updated_at: string;
+  category?: {
+    id: string;
+    name: string;
+    icon: string;
+    type: 'income' | 'expense';
+  } | null;
+  profile?: {
+    id: string;
+    first_name: string | null;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface TransactionFilters {
+  period: PeriodFilter;
+  memberId?: string;
+  categoryId?: string;
+}
+
+function getDateRange(period: PeriodFilter) {
+  const now = new Date();
+  
+  switch (period) {
+    case 'this-month':
+      return {
+        start: format(startOfMonth(now), 'yyyy-MM-dd'),
+        end: format(endOfMonth(now), 'yyyy-MM-dd')
+      };
+    case 'last-month':
+      const lastMonth = subMonths(now, 1);
+      return {
+        start: format(startOfMonth(lastMonth), 'yyyy-MM-dd'),
+        end: format(endOfMonth(lastMonth), 'yyyy-MM-dd')
+      };
+    case 'year':
+      return {
+        start: format(startOfYear(now), 'yyyy-MM-dd'),
+        end: format(endOfYear(now), 'yyyy-MM-dd')
+      };
+  }
+}
+
+export function useTransactions(filters: TransactionFilters) {
+  const { profile } = useAuth();
+  const queryClient = useQueryClient();
+  const dateRange = getDateRange(filters.period);
+
+  const { data: transactions = [], isLoading, error } = useQuery({
+    queryKey: ['transactions', profile?.household_id, filters],
+    queryFn: async () => {
+      if (!profile?.household_id) return [];
+      
+      let query = supabase
+        .from('transactions')
+        .select(`
+          *,
+          category:categories(id, name, icon, type),
+          profile:profiles!transactions_created_by_profile_id_fkey(id, first_name, avatar_url)
+        `)
+        .eq('household_id', profile.household_id)
+        .gte('date', dateRange.start)
+        .lte('date', dateRange.end)
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false });
+
+      if (filters.memberId) {
+        query = query.eq('created_by_profile_id', filters.memberId);
+      }
+
+      if (filters.categoryId) {
+        query = query.eq('category_id', filters.categoryId);
+      }
+
+      const { data, error } = await query;
+      
+      if (error) throw error;
+      return data as Transaction[];
+    },
+    enabled: !!profile?.household_id
+  });
+
+  const createTransaction = useMutation({
+    mutationFn: async (transaction: {
+      amount: number;
+      description?: string;
+      date: string;
+      category_id?: string;
+      receipt_url?: string;
+    }) => {
+      if (!profile?.household_id || !profile?.id) {
+        throw new Error('User not associated with a household');
+      }
+
+      const { data, error } = await supabase
+        .from('transactions')
+        .insert({
+          ...transaction,
+          household_id: profile.household_id,
+          created_by_profile_id: profile.id
+        })
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    }
+  });
+
+  const updateTransaction = useMutation({
+    mutationFn: async ({ id, ...updates }: Partial<Transaction> & { id: string }) => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    }
+  });
+
+  const deleteTransaction = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('transactions')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    }
+  });
+
+  // Calculate summaries
+  const summary = transactions.reduce(
+    (acc, t) => {
+      const amount = Number(t.amount);
+      if (t.category?.type === 'income') {
+        acc.income += amount;
+      } else {
+        acc.expense += amount;
+      }
+      return acc;
+    },
+    { income: 0, expense: 0 }
+  );
+
+  return {
+    transactions,
+    isLoading,
+    error,
+    summary: {
+      ...summary,
+      balance: summary.income - summary.expense
+    },
+    createTransaction,
+    updateTransaction,
+    deleteTransaction
+  };
+}
