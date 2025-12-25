@@ -2,9 +2,6 @@ import {
   LayoutDashboard, 
   Receipt, 
   Settings, 
-  Users,
-  Tags,
-  CreditCard,
   LogOut,
   Wallet
 } from 'lucide-react';
@@ -29,12 +26,7 @@ import { cn } from '@/lib/utils';
 const mainNavItems = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard },
   { title: 'Transações', url: '/transactions', icon: Receipt },
-];
-
-const settingsNavItems = [
-  { title: 'Membros', url: '/settings/members', icon: Users },
-  { title: 'Categorias', url: '/settings/categories', icon: Tags },
-  { title: 'Assinatura', url: '/settings/billing', icon: CreditCard },
+  { title: 'Configurações', url: '/settings', icon: Settings },
 ];
 
 export function AppSidebar() {
@@ -43,8 +35,7 @@ export function AppSidebar() {
   const { profile, signOut } = useAuth();
   const collapsed = state === 'collapsed';
 
-  const isActive = (path: string) => location.pathname === path;
-  const isSettingsActive = location.pathname.startsWith('/settings');
+  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/');
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
@@ -71,28 +62,6 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {mainNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton 
-                    asChild 
-                    isActive={isActive(item.url)}
-                    tooltip={item.title}
-                  >
-                    <NavLink to={item.url}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>Configurações</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {settingsNavItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton 
                     asChild 
