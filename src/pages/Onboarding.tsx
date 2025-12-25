@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Wallet, Users, Loader2 } from 'lucide-react';
+import { Users, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,8 +12,15 @@ export default function Onboarding() {
   const [familyName, setFamilyName] = useState('');
   const { createHousehold } = useHousehold();
   const { toast } = useToast();
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, profile, isLoading } = useAuth();
   const navigate = useNavigate();
+
+  // Se usuário já tem household (via convite), redirecionar para dashboard
+  useEffect(() => {
+    if (!isLoading && profile?.household_id) {
+      navigate('/dashboard');
+    }
+  }, [profile, isLoading, navigate]);
 
   const handleCreate = async () => {
     if (!familyName.trim()) {
