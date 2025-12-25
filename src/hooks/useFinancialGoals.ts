@@ -1,0 +1,178 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { differenceInMonths } from 'date-fns';
+
+export interface FinancialGoal {
+  id: string;
+  name: string;
+  target_amount: number;
+  current_amount: number;
+  deadline: string | null;
+  color: string;
+  icon: string;
+  status: 'active' | 'completed' | 'paused';
+  household_id: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateGoalData {
+  name: string;
+  target_amount: number;
+  current_amount?: number;
+  deadline?: string | null;
+  color?: string;
+  icon?: string;
+}
+
+export interface UpdateGoalData {
+  id: string;
+  name?: string;
+  target_amount?: number;
+  current_amount?: number;
+  deadline?: string | null;
+  color?: string;
+  icon?: string;
+  status?: 'active' | 'completed' | 'paused';
+}
+
+// Helper functions for calculations
+export function calculateProgress(current: number, target: number): number {
+  if (target <= 0) return 0;
+  return Math.min((current / target) * 100, 100);
+}
+
+export function calculateMonthsRemaining(deadline: string | null): number {
+  if (!deadline) return 0;
+  const months = differenceInMonths(new Date(deadline), new Date());
+  return Math.max(months, 0);
+}
+
+export function calculateMonthlyEffort(current: number, target: number, deadline: string | null): number {
+  const remaining = target - current;
+  if (remaining <= 0) return 0;
+  
+  const months = calculateMonthsRemaining(deadline);
+  if (months <= 0) return remaining; // If deadline passed, show full remaining amount
+  
+  return remaining / months;
+}
+
+export function useFinancialGoals() {
+  const { profile } = useAuth();
+  const queryClient = useQueryClient();
+  const householdId = profile?.household_id;
+
+  const goalsQuery = useQuery({
+    queryKey: ['financial-goals', householdId],
+    queryFn: async () => {
+      if (!householdId) return [];
+      
+      const { data, error } = await supabase
+        .from('financial_goals')
+        .select('*')
+        .eq('household_id', householdId)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return data as FinancialGoal[];
+    },
+    enabled: !!householdId,
+  });
+
+  const createGoal = useMutation({
+    mutationFn: async (goalData: CreateGoalData) => {
+      if (!householdId) throw new Error('No household');
+      
+      const { data, error } = await supabase
+        .from('financial_goals')
+        .insert({
+          ...goalData,
+          household_id: householdId,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+    },
+  });
+
+  const updateGoal = useMutation({
+    mutationFn: async ({ id, ...updates }: UpdateGoalData) => {
+      const { data, error } = await supabase
+        .from('financial_goals')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+    },
+  });
+
+  const addFunds = useMutation({
+    mutationFn: async ({ goalId, amount }: { goalId: string; amount: number }) => {
+      // Get current goal
+      const { data: goal, error: fetchError } = await supabase
+        .from('financial_goals')
+        .select('current_amount, target_amount')
+        .eq('id', goalId)
+        .single();
+
+      if (fetchError) throw fetchError;
+
+      const newAmount = (goal.current_amount || 0) + amount;
+      const newStatus = newAmount >= goal.target_amount ? 'completed' : 'active';
+
+      const { data, error } = await supabase
+        .from('financial_goals')
+        .update({ 
+          current_amount: newAmount,
+          status: newStatus,
+        })
+        .eq('id', goalId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+    },
+  });
+
+  const deleteGoal = useMutation({
+    mutationFn: async (goalId: string) => {
+      const { error } = await supabase
+        .from('financial_goals')
+        .delete()
+        .eq('id', goalId);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+    },
+  });
+
+  return {
+    goals: goalsQuery.data ?? [],
+    isLoading: goalsQuery.isLoading,
+    error: goalsQuery.error,
+    createGoal,
+    updateGoal,
+    addFunds,
+    deleteGoal,
+  };
+}

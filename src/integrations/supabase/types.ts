@@ -137,6 +137,51 @@ export type Database = {
           },
         ]
       }
+      financial_goals: {
+        Row: {
+          color: string | null
+          created_at: string
+          created_by: string | null
+          current_amount: number | null
+          deadline: string | null
+          household_id: string
+          icon: string | null
+          id: string
+          name: string
+          status: string | null
+          target_amount: number
+          updated_at: string
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_amount?: number | null
+          deadline?: string | null
+          household_id: string
+          icon?: string | null
+          id?: string
+          name: string
+          status?: string | null
+          target_amount: number
+          updated_at?: string
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_amount?: number | null
+          deadline?: string | null
+          household_id?: string
+          icon?: string | null
+          id?: string
+          name?: string
+          status?: string | null
+          target_amount?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       households: {
         Row: {
           created_at: string
@@ -239,6 +284,65 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_transactions: {
+        Row: {
+          amount: number
+          category_id: string | null
+          created_at: string
+          created_by: string | null
+          day_of_month: number | null
+          end_date: string | null
+          frequency: string
+          household_id: string
+          id: string
+          is_active: boolean | null
+          name: string
+          start_date: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day_of_month?: number | null
+          end_date?: string | null
+          frequency?: string
+          household_id: string
+          id?: string
+          is_active?: boolean | null
+          name: string
+          start_date?: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day_of_month?: number | null
+          end_date?: string | null
+          frequency?: string
+          household_id?: string
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          start_date?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_transactions_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
             referencedColumns: ["id"]
           },
         ]

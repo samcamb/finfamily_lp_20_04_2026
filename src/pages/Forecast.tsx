@@ -1,0 +1,419 @@
+import { useState } from 'react';
+import { TrendingUp, Plus, Trash2, Pencil, MoreHorizontal, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { KPICard } from '@/components/ui/kpi-card';
+import { EmptyState } from '@/components/EmptyState';
+import { ForecastChart } from '@/components/forecast/ForecastChart';
+import { ForecastTable } from '@/components/forecast/ForecastTable';
+import { RecurringTransactionDialog } from '@/components/forecast/RecurringTransactionDialog';
+import {
+  useRecurringTransactions,
+  RecurringTransaction,
+  CreateRecurringData,
+  UpdateRecurringData,
+} from '@/hooks/useRecurringTransactions';
+import { useFinancialGoals, calculateMonthlyEffort } from '@/hooks/useFinancialGoals';
+import { toast } from 'sonner';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { cn } from '@/lib/utils';
+
+export default function Forecast() {
+  const { 
+    recurring, 
+    isLoading, 
+    createRecurring, 
+    updateRecurring, 
+    deleteRecurring,
+    generateForecast 
+  } = useRecurringTransactions();
+  const { goals } = useFinancialGoals();
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedTransaction, setSelectedTransaction] = useState<RecurringTransaction | null>(null);
+  const [defaultType, setDefaultType] = useState<'income' | 'expense'>('expense');
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(value);
+  };
+
+  // Generate forecast data
+  const forecastData = generateForecast(12);
+
+  // Calculate totals
+  const activeRecurring = recurring.filter(r => r.is_active);
+  const totalMonthlyIncome = activeRecurring
+    .filter(r => r.type === 'income' && r.frequency === 'monthly')
+    .reduce((sum, r) => sum + r.amount, 0);
+  const totalMonthlyExpenses = activeRecurring
+    .filter(r => r.type === 'expense' && r.frequency === 'monthly')
+    .reduce((sum, r) => sum + r.amount, 0);
+  const monthlySavingsCapacity = totalMonthlyIncome - totalMonthlyExpenses;
+
+  // Calculate total monthly effort needed for active goals
+  const activeGoals = goals.filter(g => g.status === 'active');
+  const totalGoalsEffort = activeGoals.reduce((sum, g) => {
+    return sum + calculateMonthlyEffort(g.current_amount, g.target_amount, g.deadline);
+  }, 0);
+
+  const handleNewTransaction = (type: 'income' | 'expense') => {
+    setSelectedTransaction(null);
+    setDefaultType(type);
+    setDialogOpen(true);
+  };
+
+  const handleEditTransaction = (transaction: RecurringTransaction) => {
+    setSelectedTransaction(transaction);
+    setDefaultType(transaction.type);
+    setDialogOpen(true);
+  };
+
+  const handleDeleteTransaction = (transaction: RecurringTransaction) => {
+    setSelectedTransaction(transaction);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (selectedTransaction) {
+      deleteRecurring.mutate(selectedTransaction.id, {
+        onSuccess: () => {
+          toast.success('Transação excluída');
+          setDeleteDialogOpen(false);
+          setSelectedTransaction(null);
+        },
+        onError: () => {
+          toast.error('Erro ao excluir');
+        },
+      });
+    }
+  };
+
+  const handleSave = (data: CreateRecurringData | UpdateRecurringData) => {
+    if ('id' in data) {
+      updateRecurring.mutate(data, {
+        onSuccess: () => {
+          toast.success('Atualizado com sucesso');
+          setDialogOpen(false);
+          setSelectedTransaction(null);
+        },
+        onError: () => {
+          toast.error('Erro ao atualizar');
+        },
+      });
+    } else {
+      createRecurring.mutate(data, {
+        onSuccess: () => {
+          toast.success('Criado com sucesso');
+          setDialogOpen(false);
+        },
+        onError: () => {
+          toast.error('Erro ao criar');
+        },
+      });
+    }
+  };
+
+  const incomeTransactions = recurring.filter(r => r.type === 'income');
+  const expenseTransactions = recurring.filter(r => r.type === 'expense');
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Projeção Financeira</h1>
+            <p className="text-muted-foreground">
+              Visualize seu futuro financeiro com base nas receitas e despesas recorrentes
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => handleNewTransaction('income')}>
+              <ArrowUpCircle className="h-4 w-4 mr-2 text-success" />
+              Receita
+            </Button>
+            <Button variant="outline" onClick={() => handleNewTransaction('expense')}>
+              <ArrowDownCircle className="h-4 w-4 mr-2 text-destructive" />
+              Despesa
+            </Button>
+          </div>
+        </div>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <KPICard
+            title="Receitas Mensais"
+            value={formatCurrency(totalMonthlyIncome)}
+            icon={ArrowUpCircle}
+            variant="success"
+          />
+          <KPICard
+            title="Despesas Mensais"
+            value={formatCurrency(totalMonthlyExpenses)}
+            icon={ArrowDownCircle}
+            variant="destructive"
+          />
+          <KPICard
+            title="Capacidade de Poupança"
+            value={formatCurrency(monthlySavingsCapacity)}
+            variant={monthlySavingsCapacity >= 0 ? 'success' : 'destructive'}
+          />
+          <KPICard
+            title="Esforço p/ Metas"
+            value={formatCurrency(totalGoalsEffort)}
+            variant={totalGoalsEffort <= monthlySavingsCapacity ? 'default' : 'warning'}
+          />
+        </div>
+
+        {/* Goals Feasibility Alert */}
+        {activeGoals.length > 0 && (
+          <Card className={cn(
+            "border-2",
+            totalGoalsEffort <= monthlySavingsCapacity 
+              ? "border-success/30 bg-success/5" 
+              : "border-warning/30 bg-warning/5"
+          )}>
+            <CardContent className="py-4">
+              <div className="flex items-center gap-3">
+                <TrendingUp className={cn(
+                  "h-5 w-5",
+                  totalGoalsEffort <= monthlySavingsCapacity ? "text-success" : "text-warning"
+                )} />
+                <div>
+                  {totalGoalsEffort <= monthlySavingsCapacity ? (
+                    <p className="text-sm">
+                      <strong className="text-success">Suas metas são viáveis!</strong> Você tem capacidade de guardar{' '}
+                      {formatCurrency(monthlySavingsCapacity)} por mês e precisa de{' '}
+                      {formatCurrency(totalGoalsEffort)} para suas metas.
+                    </p>
+                  ) : (
+                    <p className="text-sm">
+                      <strong className="text-warning">Atenção:</strong> Você precisa de{' '}
+                      {formatCurrency(totalGoalsEffort)} por mês para suas metas, mas sua capacidade atual é de{' '}
+                      {formatCurrency(monthlySavingsCapacity)}. Faltam{' '}
+                      {formatCurrency(totalGoalsEffort - monthlySavingsCapacity)}.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Chart */}
+        {recurring.length > 0 && <ForecastChart data={forecastData} />}
+
+        {/* Recurring Transactions Lists */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Income */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <ArrowUpCircle className="h-5 w-5 text-success" />
+                Receitas Recorrentes
+              </CardTitle>
+              <Button size="sm" variant="ghost" onClick={() => handleNewTransaction('income')}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {incomeTransactions.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  Nenhuma receita cadastrada
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {incomeTransactions.map((t) => (
+                    <div
+                      key={t.id}
+                      className={cn(
+                        "flex items-center justify-between p-3 rounded-lg bg-muted/50",
+                        !t.is_active && "opacity-50"
+                      )}
+                    >
+                      <div>
+                        <p className="font-medium">{t.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t.frequency === 'monthly' && `Dia ${t.day_of_month} de cada mês`}
+                          {t.frequency === 'weekly' && 'Semanalmente'}
+                          {t.frequency === 'yearly' && 'Anualmente'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-success">
+                          {formatCurrency(t.amount)}
+                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleEditTransaction(t)}>
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => handleDeleteTransaction(t)}
+                              className="text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Excluir
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Expenses */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <ArrowDownCircle className="h-5 w-5 text-destructive" />
+                Despesas Recorrentes
+              </CardTitle>
+              <Button size="sm" variant="ghost" onClick={() => handleNewTransaction('expense')}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {expenseTransactions.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  Nenhuma despesa cadastrada
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {expenseTransactions.map((t) => (
+                    <div
+                      key={t.id}
+                      className={cn(
+                        "flex items-center justify-between p-3 rounded-lg bg-muted/50",
+                        !t.is_active && "opacity-50"
+                      )}
+                    >
+                      <div>
+                        <p className="font-medium">{t.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t.frequency === 'monthly' && `Dia ${t.day_of_month} de cada mês`}
+                          {t.frequency === 'weekly' && 'Semanalmente'}
+                          {t.frequency === 'yearly' && 'Anualmente'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-destructive">
+                          {formatCurrency(t.amount)}
+                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleEditTransaction(t)}>
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => handleDeleteTransaction(t)}
+                              className="text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Excluir
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Forecast Table */}
+        {recurring.length > 0 && <ForecastTable data={forecastData} />}
+
+        {/* Empty State */}
+        {recurring.length === 0 && !isLoading && (
+          <EmptyState
+            icon={TrendingUp}
+            title="Configure suas receitas e despesas"
+            description="Adicione suas receitas e despesas recorrentes para visualizar sua projeção financeira"
+            action={
+              <div className="flex gap-2">
+                <Button onClick={() => handleNewTransaction('income')}>
+                  <ArrowUpCircle className="h-4 w-4 mr-2" />
+                  Adicionar Receita
+                </Button>
+                <Button variant="outline" onClick={() => handleNewTransaction('expense')}>
+                  <ArrowDownCircle className="h-4 w-4 mr-2" />
+                  Adicionar Despesa
+                </Button>
+              </div>
+            }
+          />
+        )}
+      </div>
+
+      {/* Dialogs */}
+      <RecurringTransactionDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        transaction={selectedTransaction}
+        onSave={handleSave}
+        isLoading={createRecurring.isPending || updateRecurring.isPending}
+        defaultType={defaultType}
+      />
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir transação recorrente</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir "{selectedTransaction?.name}"? 
+              Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={confirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </AppLayout>
+  );
+}

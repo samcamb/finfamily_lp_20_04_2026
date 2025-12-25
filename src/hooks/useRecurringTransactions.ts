@@ -1,0 +1,208 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { addMonths, addWeeks, addYears, format, startOfMonth, endOfMonth } from 'date-fns';
+
+export interface RecurringTransaction {
+  id: string;
+  name: string;
+  amount: number;
+  type: 'income' | 'expense';
+  frequency: 'monthly' | 'weekly' | 'yearly';
+  day_of_month: number;
+  category_id: string | null;
+  start_date: string;
+  end_date: string | null;
+  is_active: boolean;
+  household_id: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateRecurringData {
+  name: string;
+  amount: number;
+  type: 'income' | 'expense';
+  frequency?: 'monthly' | 'weekly' | 'yearly';
+  day_of_month?: number;
+  category_id?: string | null;
+  start_date?: string;
+  end_date?: string | null;
+}
+
+export interface UpdateRecurringData {
+  id: string;
+  name?: string;
+  amount?: number;
+  type?: 'income' | 'expense';
+  frequency?: 'monthly' | 'weekly' | 'yearly';
+  day_of_month?: number;
+  category_id?: string | null;
+  start_date?: string;
+  end_date?: string | null;
+  is_active?: boolean;
+}
+
+export interface MonthlyForecast {
+  month: string;
+  monthLabel: string;
+  income: number;
+  expenses: number;
+  balance: number;
+  accumulated: number;
+}
+
+export function useRecurringTransactions() {
+  const { profile } = useAuth();
+  const queryClient = useQueryClient();
+  const householdId = profile?.household_id;
+
+  const recurringQuery = useQuery({
+    queryKey: ['recurring-transactions', householdId],
+    queryFn: async () => {
+      if (!householdId) return [];
+      
+      const { data, error } = await supabase
+        .from('recurring_transactions')
+        .select('*')
+        .eq('household_id', householdId)
+        .order('type', { ascending: true })
+        .order('name', { ascending: true });
+
+      if (error) throw error;
+      return data as RecurringTransaction[];
+    },
+    enabled: !!householdId,
+  });
+
+  const createRecurring = useMutation({
+    mutationFn: async (data: CreateRecurringData) => {
+      if (!householdId) throw new Error('No household');
+      
+      const { data: result, error } = await supabase
+        .from('recurring_transactions')
+        .insert({
+          ...data,
+          household_id: householdId,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return result;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
+    },
+  });
+
+  const updateRecurring = useMutation({
+    mutationFn: async ({ id, ...updates }: UpdateRecurringData) => {
+      const { data, error } = await supabase
+        .from('recurring_transactions')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
+    },
+  });
+
+  const deleteRecurring = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('recurring_transactions')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
+    },
+  });
+
+  // Generate forecast for the next N months
+  const generateForecast = (months: number = 12): MonthlyForecast[] => {
+    const transactions = recurringQuery.data ?? [];
+    const activeTransactions = transactions.filter(t => t.is_active);
+    
+    const forecast: MonthlyForecast[] = [];
+    let accumulated = 0;
+    
+    for (let i = 0; i < months; i++) {
+      const targetDate = addMonths(new Date(), i);
+      const monthStart = startOfMonth(targetDate);
+      const monthEnd = endOfMonth(targetDate);
+      const monthKey = format(targetDate, 'yyyy-MM');
+      const monthLabel = format(targetDate, 'MMM/yy');
+      
+      let income = 0;
+      let expenses = 0;
+      
+      activeTransactions.forEach(t => {
+        const startDate = new Date(t.start_date);
+        const endDate = t.end_date ? new Date(t.end_date) : null;
+        
+        // Check if transaction is active in this month
+        if (startDate > monthEnd) return; // Hasn't started yet
+        if (endDate && endDate < monthStart) return; // Already ended
+        
+        let occurrences = 0;
+        
+        switch (t.frequency) {
+          case 'monthly':
+            occurrences = 1;
+            break;
+          case 'weekly':
+            occurrences = 4; // Approximate
+            break;
+          case 'yearly':
+            // Only count if this is the month of the start date
+            if (targetDate.getMonth() === startDate.getMonth()) {
+              occurrences = 1;
+            }
+            break;
+        }
+        
+        const amount = t.amount * occurrences;
+        
+        if (t.type === 'income') {
+          income += amount;
+        } else {
+          expenses += amount;
+        }
+      });
+      
+      const balance = income - expenses;
+      accumulated += balance;
+      
+      forecast.push({
+        month: monthKey,
+        monthLabel,
+        income,
+        expenses,
+        balance,
+        accumulated,
+      });
+    }
+    
+    return forecast;
+  };
+
+  return {
+    recurring: recurringQuery.data ?? [],
+    isLoading: recurringQuery.isLoading,
+    error: recurringQuery.error,
+    createRecurring,
+    updateRecurring,
+    deleteRecurring,
+    generateForecast,
+  };
+}
