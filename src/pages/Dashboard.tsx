@@ -4,7 +4,8 @@ import { KPICard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/EmptyState';
 import { useTransactions, PeriodFilter } from '@/hooks/useTransactions';
 import { useAllTransactions } from '@/hooks/useAllTransactions';
-import { TrendingUp, TrendingDown, Wallet } from 'lucide-react';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CategoryPieChart } from '@/components/charts/CategoryPieChart';
 import { MonthlyEvolutionChart } from '@/components/charts/MonthlyEvolutionChart';
@@ -14,6 +15,15 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<PeriodFilter>('this-month');
   const { transactions, summary, isLoading } = useTransactions({ period });
   const { transactions: allTransactions } = useAllTransactions();
+  const { accounts, cards, wallets } = useAllPaymentMethods();
+
+  // Calculate totals
+  const totalBankBalance = accounts.reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
+  const totalWalletBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+  const totalAvailableCredit = cards.reduce((sum, card) => {
+    const available = Number(card.credit_limit || 0) - Number(card.current_balance || 0);
+    return sum + available;
+  }, 0);
 
   return (
     <AppLayout>
@@ -35,10 +45,54 @@ export default function Dashboard() {
           </Select>
         </div>
 
+        {/* KPIs - Period Summary */}
         <div className="grid gap-4 md:grid-cols-3">
           <KPICard title="Receitas" value={summary.income} icon={TrendingUp} variant="success" />
           <KPICard title="Despesas" value={summary.expense} icon={TrendingDown} variant="destructive" />
-          <KPICard title="Saldo" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
+          <KPICard title="Saldo do Período" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
+        </div>
+
+        {/* Account Balances */}
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+                  <Building2 className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Contas Bancárias</p>
+                  <p className="text-xl font-bold">R$ {totalBankBalance.toFixed(2)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success/10">
+                  <Wallet className="h-5 w-5 text-success" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Carteiras</p>
+                  <p className="text-xl font-bold">R$ {totalWalletBalance.toFixed(2)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10">
+                  <CreditCard className="h-5 w-5 text-amber-500" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Limite Disponível</p>
+                  <p className="text-xl font-bold">R$ {totalAvailableCredit.toFixed(2)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Charts Section */}
