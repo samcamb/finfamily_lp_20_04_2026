@@ -1,9 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, format } from 'date-fns';
+import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, addMonths, addYears, format } from 'date-fns';
 
-export type PeriodFilter = 'this-month' | 'last-month' | 'year';
+export type PeriodFilter = 
+  | 'this-month' 
+  | 'last-month' 
+  | 'year' 
+  | 'next-month' 
+  | 'next-3-months' 
+  | 'next-year' 
+  | 'all';
 
 export interface Transaction {
   id: string;
@@ -37,7 +44,7 @@ export interface TransactionFilters {
   categoryId?: string;
 }
 
-function getDateRange(period: PeriodFilter) {
+function getDateRange(period: PeriodFilter): { start: string; end: string } | null {
   const now = new Date();
   
   switch (period) {
@@ -57,6 +64,25 @@ function getDateRange(period: PeriodFilter) {
         start: format(startOfYear(now), 'yyyy-MM-dd'),
         end: format(endOfYear(now), 'yyyy-MM-dd')
       };
+    case 'next-month':
+      const nextMonth = addMonths(now, 1);
+      return {
+        start: format(startOfMonth(nextMonth), 'yyyy-MM-dd'),
+        end: format(endOfMonth(nextMonth), 'yyyy-MM-dd')
+      };
+    case 'next-3-months':
+      return {
+        start: format(startOfMonth(addMonths(now, 1)), 'yyyy-MM-dd'),
+        end: format(endOfMonth(addMonths(now, 3)), 'yyyy-MM-dd')
+      };
+    case 'next-year':
+      const nextYear = addYears(now, 1);
+      return {
+        start: format(startOfYear(nextYear), 'yyyy-MM-dd'),
+        end: format(endOfYear(nextYear), 'yyyy-MM-dd')
+      };
+    case 'all':
+      return null; // No date filter
   }
 }
 
@@ -77,11 +103,14 @@ export function useTransactions(filters: TransactionFilters) {
           category:categories(id, name, icon, type),
           profile:profiles!transactions_created_by_profile_id_fkey(id, first_name, avatar_url)
         `)
-        .eq('household_id', profile.household_id)
-        .gte('date', dateRange.start)
-        .lte('date', dateRange.end)
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false });
+        .eq('household_id', profile.household_id);
+
+      // Apply date filters only if not 'all'
+      if (dateRange) {
+        query = query.gte('date', dateRange.start).lte('date', dateRange.end);
+      }
+
+      query = query.order('date', { ascending: false }).order('created_at', { ascending: false });
 
       if (filters.memberId) {
         query = query.eq('created_by_profile_id', filters.memberId);
