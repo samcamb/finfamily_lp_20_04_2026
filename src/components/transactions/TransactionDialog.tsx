@@ -10,13 +10,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Transaction } from '@/hooks/useTransactions';
 import { Category } from '@/hooks/useCategories';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { format } from 'date-fns';
+import { Building2, CreditCard, Wallet } from 'lucide-react';
 
 const transactionSchema = z.object({
   amount: z.coerce.number().positive('O valor deve ser positivo'),
   description: z.string().max(255).optional(),
   date: z.string().min(1, 'Data é obrigatória'),
   category_id: z.string().optional(),
+  payment_method_id: z.string().optional(),
 });
 
 type TransactionFormData = {
@@ -24,14 +27,19 @@ type TransactionFormData = {
   description?: string;
   date: string;
   category_id?: string;
+  payment_method_id?: string;
 };
+
+interface SubmitData extends TransactionFormData {
+  payment_method_type?: 'bank_account' | 'credit_card' | 'wallet';
+}
 
 interface TransactionDialogProps {
   open: boolean;
   onOpenChange: () => void;
   transaction: Transaction | null;
   categories: Category[];
-  onSubmit: (data: TransactionFormData) => Promise<void>;
+  onSubmit: (data: SubmitData) => Promise<void>;
   isSubmitting: boolean;
 }
 
@@ -43,6 +51,8 @@ export function TransactionDialog({
   onSubmit,
   isSubmitting,
 }: TransactionDialogProps) {
+  const { accounts, cards, wallets } = useAllPaymentMethods();
+  
   const form = useForm<TransactionFormData>({
     resolver: zodResolver(transactionSchema),
     defaultValues: {
@@ -50,6 +60,7 @@ export function TransactionDialog({
       description: '',
       date: format(new Date(), 'yyyy-MM-dd'),
       category_id: '',
+      payment_method_id: '',
     },
   });
 
@@ -60,6 +71,7 @@ export function TransactionDialog({
         description: transaction.description || '',
         date: transaction.date,
         category_id: transaction.category_id || '',
+        payment_method_id: transaction.payment_method_id || '',
       });
     } else {
       form.reset({
@@ -67,19 +79,47 @@ export function TransactionDialog({
         description: '',
         date: format(new Date(), 'yyyy-MM-dd'),
         category_id: '',
+        payment_method_id: '',
       });
     }
   }, [transaction, form]);
 
   const handleSubmit = async (data: TransactionFormData) => {
+    let paymentMethodType: 'bank_account' | 'credit_card' | 'wallet' | undefined;
+    
+    if (data.payment_method_id) {
+      if (accounts.some(a => a.id === data.payment_method_id)) {
+        paymentMethodType = 'bank_account';
+      } else if (cards.some(c => c.id === data.payment_method_id)) {
+        paymentMethodType = 'credit_card';
+      } else if (wallets.some(w => w.id === data.payment_method_id)) {
+        paymentMethodType = 'wallet';
+      }
+    }
+    
     await onSubmit({
       ...data,
       category_id: data.category_id || undefined,
+      payment_method_id: data.payment_method_id || undefined,
+      payment_method_type: paymentMethodType,
     });
   };
 
   const incomeCategories = categories.filter(c => c.type === 'income');
   const expenseCategories = categories.filter(c => c.type === 'expense');
+
+  const getPaymentMethodIcon = (type: 'bank_account' | 'credit_card' | 'wallet') => {
+    switch (type) {
+      case 'bank_account':
+        return <Building2 className="h-4 w-4 mr-2" />;
+      case 'credit_card':
+        return <CreditCard className="h-4 w-4 mr-2" />;
+      case 'wallet':
+        return <Wallet className="h-4 w-4 mr-2" />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -142,6 +182,80 @@ export function TransactionDialog({
                           {expenseCategories.map((cat) => (
                             <SelectItem key={cat.id} value={cat.id}>
                               {cat.name}
+                            </SelectItem>
+                          ))}
+                        </>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="payment_method_id"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Método de Pagamento</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione um método" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {accounts.length > 0 && (
+                        <>
+                          <SelectItem value="header-bank" disabled className="font-semibold text-muted-foreground">
+                            <span className="flex items-center">
+                              <Building2 className="h-4 w-4 mr-2" />
+                              Contas Bancárias
+                            </span>
+                          </SelectItem>
+                          {accounts.map((account) => (
+                            <SelectItem key={account.id} value={account.id}>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon('bank_account')}
+                                {account.name}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </>
+                      )}
+                      {cards.length > 0 && (
+                        <>
+                          <SelectItem value="header-card" disabled className="font-semibold text-muted-foreground">
+                            <span className="flex items-center">
+                              <CreditCard className="h-4 w-4 mr-2" />
+                              Cartões de Crédito
+                            </span>
+                          </SelectItem>
+                          {cards.map((card) => (
+                            <SelectItem key={card.id} value={card.id}>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon('credit_card')}
+                                {card.name}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </>
+                      )}
+                      {wallets.length > 0 && (
+                        <>
+                          <SelectItem value="header-wallet" disabled className="font-semibold text-muted-foreground">
+                            <span className="flex items-center">
+                              <Wallet className="h-4 w-4 mr-2" />
+                              Carteiras
+                            </span>
+                          </SelectItem>
+                          {wallets.map((wallet) => (
+                            <SelectItem key={wallet.id} value={wallet.id}>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon('wallet')}
+                                {wallet.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>

@@ -14,6 +14,8 @@ export interface Transaction {
   household_id: string;
   created_by_profile_id: string | null;
   receipt_url: string | null;
+  payment_method_id: string | null;
+  payment_method_type: 'bank_account' | 'credit_card' | 'wallet' | null;
   created_at: string;
   updated_at: string;
   category?: {
@@ -104,6 +106,8 @@ export function useTransactions(filters: TransactionFilters) {
       date: string;
       category_id?: string;
       receipt_url?: string;
+      payment_method_id?: string;
+      payment_method_type?: 'bank_account' | 'credit_card' | 'wallet';
     }) => {
       if (!profile?.household_id || !profile?.id) {
         throw new Error('User not associated with a household');
