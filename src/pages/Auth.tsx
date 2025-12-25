@@ -9,11 +9,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useInviteCode } from '@/hooks/useInvites';
 
 const authSchema = z.object({
   email: z.string().email('Email inválido'),
   password: z.string().min(6, 'Mínimo 6 caracteres'),
   firstName: z.string().optional(),
+  inviteCode: z.string().optional(),
 });
 
 type AuthForm = z.infer<typeof authSchema>;
@@ -21,7 +23,8 @@ type AuthForm = z.infer<typeof authSchema>;
 export default function Auth() {
   const [isLogin, setIsLogin] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, refreshProfile } = useAuth();
+  const { verifyCode, acceptInvite } = useInviteCode();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -37,10 +40,30 @@ export default function Auth() {
         if (error) throw error;
         navigate('/dashboard');
       } else {
-        const { error } = await signUp(data.email, data.password, data.firstName);
-        if (error) throw error;
-        toast({ title: 'Conta criada!', description: 'Bem-vindo ao FinFamily AI.' });
-        navigate('/onboarding');
+        // Check invite code if provided
+        let invite = null;
+        if (data.inviteCode?.trim()) {
+          invite = await verifyCode(data.inviteCode.trim());
+          if (!invite) {
+            toast({ title: 'Código inválido', description: 'O código de convite é inválido ou expirou.', variant: 'destructive' });
+            setIsLoading(false);
+            return;
+          }
+        }
+
+        const result = await signUp(data.email, data.password, data.firstName);
+        if (result.error) throw result.error;
+
+        // If has invite, accept it (get user id from session)
+        if (invite && result.data?.user?.id) {
+          await acceptInvite(invite.id, result.data.user.id);
+          await refreshProfile();
+          toast({ title: 'Bem-vindo!', description: `Você entrou no household.` });
+          navigate('/dashboard');
+        } else {
+          toast({ title: 'Conta criada!', description: 'Bem-vindo ao FinFamily AI.' });
+          navigate('/onboarding');
+        }
       }
     } catch (error: any) {
       toast({ 
@@ -68,10 +91,17 @@ export default function Auth() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {!isLogin && (
-            <div className="space-y-2">
-              <Label htmlFor="firstName">Seu nome</Label>
-              <Input id="firstName" placeholder="João" {...register('firstName')} />
-            </div>
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="firstName">Seu nome</Label>
+                <Input id="firstName" placeholder="João" {...register('firstName')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="inviteCode">Código de convite (opcional)</Label>
+                <Input id="inviteCode" placeholder="ABC123" {...register('inviteCode')} className="font-mono uppercase" />
+                <p className="text-xs text-muted-foreground">Se você recebeu um convite, insira o código aqui</p>
+              </div>
+            </>
           )}
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
