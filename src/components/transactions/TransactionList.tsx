@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +29,35 @@ interface TransactionListProps {
 
 export function TransactionList({ transactions, isLoading, onEdit, onDelete }: TransactionListProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const { accounts, cards, wallets } = useAllPaymentMethods();
+
+  const getPaymentMethodName = (transaction: Transaction) => {
+    if (!transaction.payment_method_id || !transaction.payment_method_type) return null;
+    
+    switch (transaction.payment_method_type) {
+      case 'bank_account':
+        return accounts.find(a => a.id === transaction.payment_method_id)?.name;
+      case 'credit_card':
+        return cards.find(c => c.id === transaction.payment_method_id)?.name;
+      case 'wallet':
+        return wallets.find(w => w.id === transaction.payment_method_id)?.name;
+      default:
+        return null;
+    }
+  };
+
+  const getPaymentMethodIcon = (type: 'bank_account' | 'credit_card' | 'wallet' | null) => {
+    switch (type) {
+      case 'bank_account':
+        return <Building2 className="h-3 w-3" />;
+      case 'credit_card':
+        return <CreditCard className="h-3 w-3" />;
+      case 'wallet':
+        return <Wallet className="h-3 w-3" />;
+      default:
+        return null;
+    }
+  };
 
   if (isLoading) {
     return (
@@ -60,6 +90,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
             <TableRow>
               <TableHead>Descrição</TableHead>
               <TableHead className="hidden sm:table-cell">Categoria</TableHead>
+              <TableHead className="hidden lg:table-cell">Conta</TableHead>
               <TableHead className="hidden md:table-cell">Membro</TableHead>
               <TableHead className="hidden sm:table-cell">Data</TableHead>
               <TableHead className="text-right">Valor</TableHead>
@@ -85,6 +116,19 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
                   ) : (
                     <span className="text-muted-foreground">-</span>
                   )}
+                </TableCell>
+                <TableCell className="hidden lg:table-cell">
+                  {(() => {
+                    const paymentMethodName = getPaymentMethodName(transaction);
+                    return paymentMethodName ? (
+                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        {getPaymentMethodIcon(transaction.payment_method_type)}
+                        <span>{paymentMethodName}</span>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
+                    );
+                  })()}
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
                   <div className="flex items-center gap-2">
