@@ -1,9 +1,9 @@
-import { AlertTriangle, MessageCircle, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { useAuth } from '@/contexts/AuthContext';
-import { useState } from 'react';
+import { AlertTriangle, MessageCircle, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useState } from "react";
 
-const TELEGRAM_BOT_NAME = 'FinFamilyAI_Bot';
+const TELEGRAM_BOT_NAME = "FinFamilyAIBot";
 
 export function TelegramAlert() {
   const { user, profile } = useAuth();
@@ -14,7 +14,7 @@ export function TelegramAlert() {
     return null;
   }
 
-  const telegramDeepLink = user 
+  const telegramDeepLink = user
     ? `https://t.me/${TELEGRAM_BOT_NAME}?start=${user.id}`
     : `https://t.me/${TELEGRAM_BOT_NAME}`;
 
@@ -31,18 +31,14 @@ export function TelegramAlert() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button 
-            size="sm" 
-            className="gap-2"
-            onClick={() => window.open(telegramDeepLink, '_blank')}
-          >
+          <Button size="sm" className="gap-2" onClick={() => window.open(telegramDeepLink, "_blank")}>
             <MessageCircle className="h-4 w-4" />
             <span className="hidden sm:inline">Conectar Agora</span>
             <span className="sm:hidden">Conectar</span>
           </Button>
-          <Button 
-            variant="ghost" 
-            size="icon" 
+          <Button
+            variant="ghost"
+            size="icon"
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
             onClick={() => setIsDismissed(true)}
           >
