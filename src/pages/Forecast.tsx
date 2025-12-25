@@ -38,6 +38,7 @@ import { cn } from '@/lib/utils';
 export default function Forecast() {
   const { 
     recurring, 
+    futureTransactions,
     isLoading, 
     createRecurring, 
     updateRecurring, 
@@ -222,7 +223,7 @@ export default function Forecast() {
         )}
 
         {/* Chart */}
-        {recurring.length > 0 && <ForecastChart data={forecastData} />}
+        {(recurring.length > 0 || futureTransactions.length > 0) && <ForecastChart data={forecastData} />}
 
         {/* Recurring Transactions Lists */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -360,10 +361,10 @@ export default function Forecast() {
         </div>
 
         {/* Forecast Table */}
-        {recurring.length > 0 && <ForecastTable data={forecastData} />}
+        {(recurring.length > 0 || futureTransactions.length > 0) && <ForecastTable data={forecastData} />}
 
         {/* Empty State */}
-        {recurring.length === 0 && !isLoading && (
+        {recurring.length === 0 && futureTransactions.length === 0 && !isLoading && (
           <EmptyState
             icon={TrendingUp}
             title="Configure suas receitas e despesas"
