@@ -76,6 +76,30 @@ export function useRecurringTransactions() {
     enabled: !!householdId,
   });
 
+  // Fetch future transactions (single, non-recurring) for forecast integration
+  const futureTransactionsQuery = useQuery({
+    queryKey: ['future-transactions', householdId],
+    queryFn: async () => {
+      if (!householdId) return [];
+      
+      const today = format(new Date(), 'yyyy-MM-dd');
+      
+      const { data, error } = await supabase
+        .from('transactions')
+        .select(`
+          *,
+          category:categories(id, name, icon, type)
+        `)
+        .eq('household_id', householdId)
+        .gt('date', today)
+        .order('date', { ascending: true });
+
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!householdId,
+  });
+
   const createRecurring = useMutation({
     mutationFn: async (data: CreateRecurringData) => {
       if (!householdId) throw new Error('No household');
@@ -131,6 +155,7 @@ export function useRecurringTransactions() {
   // Generate forecast for the next N months
   const generateForecast = (months: number = 12): MonthlyForecast[] => {
     const transactions = recurringQuery.data ?? [];
+    const futureTransactions = futureTransactionsQuery.data ?? [];
     const activeTransactions = transactions.filter(t => t.is_active);
     
     const forecast: MonthlyForecast[] = [];
@@ -146,6 +171,7 @@ export function useRecurringTransactions() {
       let income = 0;
       let expenses = 0;
       
+      // Add recurring transactions
       activeTransactions.forEach(t => {
         const startDate = new Date(t.start_date);
         const endDate = t.end_date ? new Date(t.end_date) : null;
@@ -179,6 +205,19 @@ export function useRecurringTransactions() {
           expenses += amount;
         }
       });
+
+      // Add single future transactions for this month
+      futureTransactions.forEach(t => {
+        const transactionDate = new Date(t.date);
+        if (transactionDate >= monthStart && transactionDate <= monthEnd) {
+          const amount = Number(t.amount);
+          if (t.category?.type === 'income') {
+            income += amount;
+          } else {
+            expenses += amount;
+          }
+        }
+      });
       
       const balance = income - expenses;
       accumulated += balance;
@@ -198,8 +237,9 @@ export function useRecurringTransactions() {
 
   return {
     recurring: recurringQuery.data ?? [],
-    isLoading: recurringQuery.isLoading,
-    error: recurringQuery.error,
+    futureTransactions: futureTransactionsQuery.data ?? [],
+    isLoading: recurringQuery.isLoading || futureTransactionsQuery.isLoading,
+    error: recurringQuery.error || futureTransactionsQuery.error,
     createRecurring,
     updateRecurring,
     deleteRecurring,

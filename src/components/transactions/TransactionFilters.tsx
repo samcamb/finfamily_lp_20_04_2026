@@ -27,13 +27,17 @@ export function TransactionFilters({
   return (
     <div className="flex flex-wrap gap-3">
       <Select value={period} onValueChange={(v) => onPeriodChange(v as PeriodFilter)}>
-        <SelectTrigger className="w-[160px]">
+        <SelectTrigger className="w-[180px]">
           <SelectValue placeholder="Período" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="this-month">Este Mês</SelectItem>
           <SelectItem value="last-month">Mês Passado</SelectItem>
           <SelectItem value="year">Este Ano</SelectItem>
+          <SelectItem value="next-month">Próximo Mês</SelectItem>
+          <SelectItem value="next-3-months">Próximos 3 Meses</SelectItem>
+          <SelectItem value="next-year">Próximo Ano</SelectItem>
+          <SelectItem value="all">Todas</SelectItem>
         </SelectContent>
       </Select>
 
