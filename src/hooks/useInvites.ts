@@ -98,8 +98,29 @@ export function useInviteCode() {
     return data as Invite | null;
   };
 
-  const acceptInvite = async (inviteId: string, userId: string) => {
-    // 1. Buscar o convite para pegar o household_id
+  // Função que aguarda o perfil ser criado pelo trigger
+  const waitForProfile = async (userId: string, maxAttempts = 10): Promise<boolean> => {
+    for (let i = 0; i < maxAttempts; i++) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle();
+      
+      if (data) return true;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    return false;
+  };
+
+  const acceptInvite = async (inviteId: string, userId: string, userEmail: string) => {
+    // 1. Aguardar o perfil ser criado pelo trigger
+    const profileExists = await waitForProfile(userId);
+    if (!profileExists) {
+      throw new Error('Perfil não foi criado. Tente novamente.');
+    }
+
+    // 2. Buscar o convite para pegar o household_id
     const { data: invite, error: fetchError } = await supabase
       .from('invites')
       .select('household_id')
@@ -108,7 +129,7 @@ export function useInviteCode() {
     
     if (fetchError || !invite) throw new Error('Convite não encontrado');
 
-    // 2. Atualizar o perfil do usuário com o household_id
+    // 3. Atualizar o perfil do usuário com o household_id
     const { error: profileError } = await supabase
       .from('profiles')
       .update({ household_id: invite.household_id })
@@ -116,20 +137,23 @@ export function useInviteCode() {
     
     if (profileError) throw profileError;
 
-    // 3. Adicionar role de membro
+    // 4. Adicionar role de membro
     const { error: roleError } = await supabase
       .from('user_roles')
       .insert({ user_id: userId, role: 'member' });
     
     if (roleError) throw roleError;
 
-    // 4. Marcar convite como aceito
+    // 5. Marcar convite como aceito (usando a nova política RLS por email)
     const { error: updateError } = await supabase
       .from('invites')
       .update({ status: 'accepted' })
       .eq('id', inviteId);
     
-    if (updateError) throw updateError;
+    if (updateError) {
+      console.warn('Não foi possível marcar convite como aceito:', updateError.message);
+      // Não lançar erro aqui - o mais importante (household_id e role) já foi feito
+    }
   };
 
   return { verifyCode, acceptInvite };

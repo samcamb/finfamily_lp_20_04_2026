@@ -56,9 +56,9 @@ export default function Auth() {
 
         // If has invite, accept it (get user id from session)
         if (invite && result.data?.user?.id) {
-          await acceptInvite(invite.id, result.data.user.id);
+          await acceptInvite(invite.id, result.data.user.id, data.email);
           await refreshProfile();
-          toast({ title: 'Bem-vindo!', description: `Você entrou no household.` });
+          toast({ title: 'Bem-vindo!', description: `Você entrou na família!` });
           navigate('/dashboard');
         } else {
           toast({ title: 'Conta criada!', description: 'Bem-vindo ao FinFamily AI.' });
