@@ -2,274 +2,211 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
 serve(async (req) => {
-  // Handle CORS preflight requests
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
-
-  // Only accept POST requests
-  if (req.method !== 'POST') {
-    console.log('Method not allowed:', req.method);
-    return new Response(
-      JSON.stringify({ error: 'Method not allowed' }),
-      { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST")
+    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
 
   try {
     const body = await req.json();
     const { action, secret } = body;
 
-    console.log('Received request with action:', action);
-
-    // Validate secret
-    const expectedSecret = Deno.env.get('N8N_WEBHOOK_SECRET');
+    const expectedSecret = Deno.env.get("N8N_WEBHOOK_SECRET");
     if (!expectedSecret || secret !== expectedSecret) {
-      console.log('Invalid secret provided');
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: invalid secret' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
     }
 
-    // Create Supabase Admin Client (bypasses RLS)
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      console.error('Missing Supabase environment variables');
-      return new Response(
-        JSON.stringify({ error: 'Server configuration error' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false
-      }
-    });
-
-    // Route based on action
-    if (action === 'get_user') {
-      return await handleGetUser(supabaseAdmin, body);
-    } else if (action === 'create_transaction') {
-      return await handleCreateTransaction(supabaseAdmin, body);
-    } else {
-      console.log('Invalid action:', action);
-      return new Response(
-        JSON.stringify({ error: 'Invalid action. Use "get_user" or "create_transaction"' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-  } catch (error) {
-    console.error('Unexpected error:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    return new Response(
-      JSON.stringify({ error: 'Internal server error', details: errorMessage }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      { auth: { autoRefreshToken: false, persistSession: false } },
     );
+
+    if (action === "get_user") return await handleGetUser(supabaseAdmin, body);
+    if (action === "create_transaction") return await handleCreateTransaction(supabaseAdmin, body);
+
+    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: corsHeaders });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: "Internal server error", details: error.message }), {
+      status: 500,
+      headers: corsHeaders,
+    });
   }
 });
 
-async function handleGetUser(supabaseAdmin: any, body: any) {
+// --- HANDLE GET USER ---
+async function handleGetUser(supabase, body) {
   const { telegramChatId } = body;
+  if (!telegramChatId)
+    return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
 
-  if (!telegramChatId) {
-    console.log('Missing telegramChatId');
-    return new Response(
-      JSON.stringify({ error: 'Missing required field: telegramChatId' }),
-      { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
-
-  console.log('Looking up user by telegramChatId:', telegramChatId);
-
-  const { data: profile, error } = await supabaseAdmin
-    .from('profiles')
-    .select('id, first_name, household_id')
-    .eq('telegram_chat_id', telegramChatId)
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, first_name, household_id")
+    .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
 
-  if (error) {
-    console.error('Database error:', error);
-    return new Response(
-      JSON.stringify({ error: 'Database error', details: error.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
-
-  if (!profile) {
-    console.log('User not found for telegramChatId:', telegramChatId);
-    return new Response(
-      JSON.stringify({ error: 'User not found' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
-
-  console.log('Found user:', profile.id);
+  if (!profile) return new Response(JSON.stringify({ error: "User not found" }), { status: 404, headers: corsHeaders });
 
   return new Response(
-    JSON.stringify({
-      userId: profile.id,
-      householdId: profile.household_id,
-      firstName: profile.first_name
-    }),
-    { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    JSON.stringify({ userId: profile.id, householdId: profile.household_id, firstName: profile.first_name }),
+    { status: 200, headers: corsHeaders },
   );
 }
 
-async function handleCreateTransaction(supabaseAdmin: any, body: any) {
-  const { telegramChatId, amount, description, categoryName, type } = body;
+// --- HANDLE CREATE TRANSACTION (ADAPTADO PARA O NOVO SCHEMA) ---
+async function handleCreateTransaction(supabase, body) {
+  const { telegramChatId, amount, description, categoryName, accountName, type, date } = body;
 
-  // Validate required fields
   if (!telegramChatId || amount === undefined || !type) {
-    console.log('Missing required fields for create_transaction');
-    return new Response(
-      JSON.stringify({ error: 'Missing required fields: telegramChatId, amount, type' }),
-      { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400, headers: corsHeaders });
   }
 
-  // Validate type
-  if (type !== 'income' && type !== 'expense') {
-    console.log('Invalid type:', type);
-    return new Response(
-      JSON.stringify({ error: 'Invalid type. Use "income" or "expense"' }),
-      { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
-
-  console.log('Creating transaction for telegramChatId:', telegramChatId);
-
-  // 1. Get user profile
-  const { data: profile, error: profileError } = await supabaseAdmin
-    .from('profiles')
-    .select('id, household_id')
-    .eq('telegram_chat_id', telegramChatId)
+  // 1. Identificar Usuário e Household
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, household_id")
+    .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
+  if (!profile?.household_id)
+    return new Response(JSON.stringify({ error: "User/Household not found" }), { status: 404, headers: corsHeaders });
 
-  if (profileError) {
-    console.error('Database error finding profile:', profileError);
-    return new Response(
-      JSON.stringify({ error: 'Database error', details: profileError.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+  const { id: userId, household_id: householdId } = profile;
+
+  // 2. Resolver Categoria (Busca ou Cria)
+  let categoryId = null;
+  const targetCategory = categoryName || "Outros";
+
+  const { data: existingCats } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("household_id", householdId)
+    .eq("type", type)
+    .ilike("name", targetCategory)
+    .limit(1);
+
+  if (existingCats?.length) {
+    categoryId = existingCats[0].id;
+  } else {
+    const { data: newCat } = await supabase
+      .from("categories")
+      .insert({ name: targetCategory, type, household_id: householdId, icon: "tag" })
+      .select("id")
+      .single();
+    if (newCat) categoryId = newCat.id;
   }
 
-  if (!profile || !profile.household_id) {
-    console.log('User not found or no household for telegramChatId:', telegramChatId);
-    return new Response(
-      JSON.stringify({ error: 'User not found or not associated with a household' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
+  // 3. Resolver Conta (A Lógica Complexa de 3 Tabelas)
+  let paymentMethodId = null;
+  let paymentMethodType = null; // 'credit_card', 'bank_account', 'wallet'
 
-  const userId = profile.id;
-  const householdId = profile.household_id;
-
-  console.log('Found user:', userId, 'household:', householdId);
-
-  // 2. Find category
-  let categoryId: string | null = null;
-
-  if (categoryName) {
-    // Try to find category by name (case-insensitive partial match)
-    const { data: categories, error: catError } = await supabaseAdmin
-      .from('categories')
-      .select('id, name')
-      .eq('household_id', householdId)
-      .eq('type', type)
-      .ilike('name', `%${categoryName}%`)
-      .limit(1);
-
-    if (catError) {
-      console.error('Error finding category:', catError);
-    } else if (categories && categories.length > 0) {
-      categoryId = categories[0].id;
-      console.log('Found matching category:', categories[0].name);
-    }
-  }
-
-  // 3. If no category found, look for "Outros" or create it
-  if (!categoryId) {
-    console.log('No matching category found, looking for "Outros"');
-
-    const { data: outrosCategory, error: outrosError } = await supabaseAdmin
-      .from('categories')
-      .select('id')
-      .eq('household_id', householdId)
-      .eq('type', type)
-      .ilike('name', 'outros')
+  if (accountName) {
+    // A. Tenta achar em Cartões de Crédito
+    const { data: cc } = await supabase
+      .from("credit_cards")
+      .select("id")
+      .eq("household_id", householdId)
+      .ilike("name", accountName)
       .maybeSingle();
+    if (cc) {
+      paymentMethodId = cc.id;
+      paymentMethodType = "credit_card";
+    }
 
-    if (outrosError) {
-      console.error('Error finding Outros category:', outrosError);
-    } else if (outrosCategory) {
-      categoryId = outrosCategory.id;
-      console.log('Using existing "Outros" category');
-    } else {
-      // Create "Outros" category
-      console.log('Creating new "Outros" category');
-      const { data: newCategory, error: createCatError } = await supabaseAdmin
-        .from('categories')
-        .insert({
-          name: 'Outros',
-          type: type,
-          household_id: householdId,
-          icon: 'tag'
-        })
-        .select('id')
-        .single();
+    // B. Se não achou, tenta em Contas Bancárias
+    if (!paymentMethodId) {
+      const { data: ba } = await supabase
+        .from("bank_accounts")
+        .select("id")
+        .eq("household_id", householdId)
+        .ilike("name", accountName)
+        .maybeSingle();
+      if (ba) {
+        paymentMethodId = ba.id;
+        paymentMethodType = "bank_account";
+      }
+    }
 
-      if (createCatError) {
-        console.error('Error creating Outros category:', createCatError);
-      } else if (newCategory) {
-        categoryId = newCategory.id;
-        console.log('Created new "Outros" category:', categoryId);
+    // C. Se não achou, tenta em Carteiras
+    if (!paymentMethodId) {
+      const { data: wa } = await supabase
+        .from("wallets")
+        .select("id")
+        .eq("household_id", householdId)
+        .ilike("name", accountName)
+        .maybeSingle();
+      if (wa) {
+        paymentMethodId = wa.id;
+        paymentMethodType = "wallet";
+      }
+    }
+
+    // D. Se não existe em lugar nenhum -> CRIA UMA NOVA
+    if (!paymentMethodId) {
+      console.log(`Conta '${accountName}' não encontrada. Criando nova...`);
+
+      // Heurística simples: se tem "Card", "Visa" ou "Master" no nome, cria como Cartão. Senão, cria como Carteira.
+      const isCard = /card|visa|master|nubank/i.test(accountName);
+
+      if (isCard) {
+        const { data: newCC } = await supabase
+          .from("credit_cards")
+          .insert({
+            name: accountName,
+            bank: "Unknown",
+            credit_limit: 0,
+            closing_day: 1,
+            due_day: 10,
+            household_id: householdId,
+          })
+          .select("id")
+          .single();
+        if (newCC) {
+          paymentMethodId = newCC.id;
+          paymentMethodType = "credit_card";
+        }
+      } else {
+        // Default seguro: Carteira (Wallet)
+        const { data: newWa } = await supabase
+          .from("wallets")
+          .insert({ name: accountName, balance: 0, household_id: householdId })
+          .select("id")
+          .single();
+        if (newWa) {
+          paymentMethodId = newWa.id;
+          paymentMethodType = "wallet";
+        }
       }
     }
   }
 
-  // 4. Insert transaction
-  const transactionAmount = Math.abs(Number(amount));
-  
-  const { data: transaction, error: transactionError } = await supabaseAdmin
-    .from('transactions')
+  // 4. Inserir Transação
+  const transactionDate = date ? new Date(date).toISOString() : new Date().toISOString();
+
+  const { data: transaction, error } = await supabase
+    .from("transactions")
     .insert({
-      amount: transactionAmount,
+      amount: Math.abs(Number(amount)),
       description: description || null,
-      date: new Date().toISOString().split('T')[0], // YYYY-MM-DD format
+      date: transactionDate,
       category_id: categoryId,
       household_id: householdId,
-      created_by_profile_id: userId
+      created_by_profile_id: userId,
+      // Novos campos de vínculo dinâmico
+      payment_method_id: paymentMethodId,
+      payment_method_type: paymentMethodType,
     })
-    .select('id')
+    .select("id")
     .single();
 
-  if (transactionError) {
-    console.error('Error creating transaction:', transactionError);
-    return new Response(
-      JSON.stringify({ error: 'Failed to create transaction', details: transactionError.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
+  if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
 
-  console.log('Transaction created successfully:', transaction.id);
-
-  return new Response(
-    JSON.stringify({
-      success: true,
-      transactionId: transaction.id,
-      categoryId: categoryId
-    }),
-    { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-  );
+  return new Response(JSON.stringify({ success: true, transactionId: transaction.id }), {
+    status: 200,
+    headers: corsHeaders,
+  });
 }
