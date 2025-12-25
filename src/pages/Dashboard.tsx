@@ -3,12 +3,17 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { KPICard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/EmptyState';
 import { useTransactions, PeriodFilter } from '@/hooks/useTransactions';
+import { useAllTransactions } from '@/hooks/useAllTransactions';
 import { TrendingUp, TrendingDown, Wallet } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { CategoryPieChart } from '@/components/charts/CategoryPieChart';
+import { MonthlyEvolutionChart } from '@/components/charts/MonthlyEvolutionChart';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function Dashboard() {
   const [period, setPeriod] = useState<PeriodFilter>('this-month');
   const { transactions, summary, isLoading } = useTransactions({ period });
+  const { transactions: allTransactions } = useAllTransactions();
 
   return (
     <AppLayout>
@@ -36,25 +41,59 @@ export default function Dashboard() {
           <KPICard title="Saldo" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
         </div>
 
+        {/* Charts Section */}
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-medium">Despesas por Categoria</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CategoryPieChart transactions={transactions} type="expense" />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-medium">Receitas por Categoria</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CategoryPieChart transactions={transactions} type="income" />
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium">Evolução Mensal (últimos 6 meses)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MonthlyEvolutionChart transactions={allTransactions} />
+          </CardContent>
+        </Card>
+
         {transactions.length === 0 && !isLoading ? (
           <EmptyState />
         ) : (
-          <div className="rounded-xl border bg-card p-4">
-            <h2 className="font-semibold mb-4">Últimas Transações</h2>
-            <div className="space-y-3">
-              {transactions.slice(0, 5).map((t) => (
-                <div key={t.id} className="flex items-center justify-between py-2 border-b last:border-0">
-                  <div>
-                    <p className="font-medium">{t.description || t.category?.name || 'Transação'}</p>
-                    <p className="text-sm text-muted-foreground">{new Date(t.date).toLocaleDateString('pt-BR')}</p>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-medium">Últimas Transações</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {transactions.slice(0, 5).map((t) => (
+                  <div key={t.id} className="flex items-center justify-between py-2 border-b last:border-0">
+                    <div>
+                      <p className="font-medium">{t.description || t.category?.name || 'Transação'}</p>
+                      <p className="text-sm text-muted-foreground">{new Date(t.date).toLocaleDateString('pt-BR')}</p>
+                    </div>
+                    <span className={t.category?.type === 'income' ? 'text-success font-semibold' : 'text-destructive font-semibold'}>
+                      {t.category?.type === 'income' ? '+' : '-'} R$ {Number(t.amount).toFixed(2)}
+                    </span>
                   </div>
-                  <span className={t.category?.type === 'income' ? 'text-success font-semibold' : 'text-destructive font-semibold'}>
-                    {t.category?.type === 'income' ? '+' : '-'} R$ {Number(t.amount).toFixed(2)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         )}
       </div>
     </AppLayout>
