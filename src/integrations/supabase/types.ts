@@ -52,6 +52,7 @@ export type Database = {
       households: {
         Row: {
           created_at: string
+          created_by: string | null
           id: string
           name: string
           plan_tier: Database["public"]["Enums"]["plan_tier"]
@@ -59,6 +60,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
@@ -66,6 +68,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name?: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
