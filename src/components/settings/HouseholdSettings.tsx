@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHousehold } from '@/hooks/useHousehold';
 import { useMembers } from '@/hooks/useMembers';
+import { useInvites } from '@/hooks/useInvites';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,15 +11,24 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Crown, User } from 'lucide-react';
+import { Loader2, Crown, User, UserPlus, Clock, Trash2, Copy } from 'lucide-react';
+import { InviteMemberDialog } from './InviteMemberDialog';
+import { formatDistanceToNow } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 
 export function HouseholdSettings() {
   const { profile } = useAuth();
   const { household, isLoading: householdLoading } = useHousehold();
   const { members, isLoading: membersLoading } = useMembers();
+  const { pendingInvites, isLoading: invitesLoading, deleteInvite } = useInvites();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [householdName, setHouseholdName] = useState(household?.name || '');
+  const [householdName, setHouseholdName] = useState('');
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (household?.name) setHouseholdName(household.name);
+  }, [household?.name]);
 
   const handleSave = async () => {
     if (!household) return;
@@ -45,6 +55,20 @@ export function HouseholdSettings() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleDeleteInvite = async (id: string) => {
+    try {
+      await deleteInvite.mutateAsync(id);
+      toast({ title: 'Convite removido' });
+    } catch (error: any) {
+      toast({ title: 'Erro ao remover', description: error.message, variant: 'destructive' });
+    }
+  };
+
+  const handleCopyCode = async (code: string) => {
+    await navigator.clipboard.writeText(code);
+    toast({ title: 'Código copiado!' });
   };
 
   if (householdLoading) {
@@ -85,11 +109,16 @@ export function HouseholdSettings() {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Membros</CardTitle>
-          <CardDescription>
-            {members.length} {members.length === 1 ? 'membro' : 'membros'} no household
-          </CardDescription>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+          <div>
+            <CardTitle>Membros</CardTitle>
+            <CardDescription>
+              {members.length} {members.length === 1 ? 'membro' : 'membros'} no household
+            </CardDescription>
+          </div>
+          <Button size="sm" onClick={() => setInviteDialogOpen(true)}>
+            <UserPlus className="h-4 w-4 mr-1" /> Convidar
+          </Button>
         </CardHeader>
         <CardContent>
           {membersLoading ? (
@@ -132,6 +161,56 @@ export function HouseholdSettings() {
           )}
         </CardContent>
       </Card>
+
+      {/* Pending Invites */}
+      {pendingInvites.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Convites Pendentes
+            </CardTitle>
+            <CardDescription>
+              {pendingInvites.length} convite(s) aguardando aceitação
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {pendingInvites.map((invite) => (
+                <div 
+                  key={invite.id} 
+                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
+                >
+                  <div>
+                    <p className="font-medium">{invite.email}</p>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span className="font-mono bg-background px-2 py-0.5 rounded">{invite.code}</span>
+                      <span>•</span>
+                      <span>Expira {formatDistanceToNow(new Date(invite.expires_at), { addSuffix: true, locale: ptBR })}</span>
+                    </div>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" onClick={() => handleCopyCode(invite.code)}>
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      className="text-destructive"
+                      onClick={() => handleDeleteInvite(invite.id)}
+                      disabled={deleteInvite.isPending}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <InviteMemberDialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen} />
     </div>
   );
 }

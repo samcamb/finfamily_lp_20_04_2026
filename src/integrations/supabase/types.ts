@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      bank_accounts: {
+        Row: {
+          account_type: string | null
+          balance: number | null
+          bank: string | null
+          created_at: string
+          household_id: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          account_type?: string | null
+          balance?: number | null
+          bank?: string | null
+          created_at?: string
+          household_id: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          account_type?: string | null
+          balance?: number | null
+          bank?: string | null
+          created_at?: string
+          household_id?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_accounts_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -49,6 +90,53 @@ export type Database = {
           },
         ]
       }
+      credit_cards: {
+        Row: {
+          bank: string | null
+          closing_day: number | null
+          created_at: string
+          credit_limit: number | null
+          current_balance: number | null
+          due_day: number | null
+          household_id: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          bank?: string | null
+          closing_day?: number | null
+          created_at?: string
+          credit_limit?: number | null
+          current_balance?: number | null
+          due_day?: number | null
+          household_id: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          bank?: string | null
+          closing_day?: number | null
+          created_at?: string
+          credit_limit?: number | null
+          current_balance?: number | null
+          due_day?: number | null
+          household_id?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credit_cards_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       households: {
         Row: {
           created_at: string
@@ -75,6 +163,47 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      invites: {
+        Row: {
+          code: string
+          created_at: string
+          email: string
+          expires_at: string
+          household_id: string
+          id: string
+          invited_by: string
+          status: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          email: string
+          expires_at?: string
+          household_id: string
+          id?: string
+          invited_by: string
+          status?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          household_id?: string
+          id?: string
+          invited_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invites_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -124,6 +253,10 @@ export type Database = {
           description: string | null
           household_id: string
           id: string
+          payment_method_id: string | null
+          payment_method_type:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           receipt_url: string | null
           updated_at: string
         }
@@ -136,6 +269,10 @@ export type Database = {
           description?: string | null
           household_id: string
           id?: string
+          payment_method_id?: string | null
+          payment_method_type?:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           receipt_url?: string | null
           updated_at?: string
         }
@@ -148,6 +285,10 @@ export type Database = {
           description?: string | null
           household_id?: string
           id?: string
+          payment_method_id?: string | null
+          payment_method_type?:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           receipt_url?: string | null
           updated_at?: string
         }
@@ -196,6 +337,41 @@ export type Database = {
         }
         Relationships: []
       }
+      wallets: {
+        Row: {
+          balance: number | null
+          created_at: string
+          household_id: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          balance?: number | null
+          created_at?: string
+          household_id: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          balance?: number | null
+          created_at?: string
+          household_id?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallets_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -213,6 +389,7 @@ export type Database = {
     Enums: {
       app_role: "admin" | "member"
       category_type: "income" | "expense"
+      payment_method_type: "bank_account" | "credit_card" | "wallet"
       plan_tier: "free" | "pro"
     }
     CompositeTypes: {
@@ -343,6 +520,7 @@ export const Constants = {
     Enums: {
       app_role: ["admin", "member"],
       category_type: ["income", "expense"],
+      payment_method_type: ["bank_account", "credit_card", "wallet"],
       plan_tier: ["free", "pro"],
     },
   },
