@@ -1,1 +1,4 @@
 project_id = "rrjwanwjoupysmxoxuna"
+
+[functions.connect-telegram]
+verify_jwt = false
