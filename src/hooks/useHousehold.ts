@@ -33,10 +33,10 @@ export function useHousehold() {
 
   const createHousehold = useMutation({
     mutationFn: async (name: string) => {
-      // Create household
+      // Create household with created_by to satisfy RLS policy
       const { data: newHousehold, error: householdError } = await supabase
         .from('households')
-        .insert({ name })
+        .insert({ name, created_by: profile?.id })
         .select()
         .single();
       
