@@ -1,10 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+interface RequestBody {
+  action: string;
+  secret: string;
+  telegramChatId?: string;
+  amount?: number;
+  description?: string;
+  categoryName?: string;
+  accountName?: string;
+  type?: "income" | "expense";
+  date?: string;
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -12,7 +24,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
 
   try {
-    const body = await req.json();
+    const body: RequestBody = await req.json();
     const { action, secret } = body;
 
     const expectedSecret = Deno.env.get("N8N_WEBHOOK_SECRET");
@@ -30,8 +42,9 @@ serve(async (req) => {
     if (action === "create_transaction") return await handleCreateTransaction(supabaseAdmin, body);
 
     return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: corsHeaders });
-  } catch (error) {
-    return new Response(JSON.stringify({ error: "Internal server error", details: error.message }), {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return new Response(JSON.stringify({ error: "Internal server error", details: message }), {
       status: 500,
       headers: corsHeaders,
     });
@@ -39,7 +52,7 @@ serve(async (req) => {
 });
 
 // --- HANDLE GET USER ---
-async function handleGetUser(supabase, body) {
+async function handleGetUser(supabase: SupabaseClient, body: RequestBody): Promise<Response> {
   const { telegramChatId } = body;
   if (!telegramChatId)
     return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
@@ -58,8 +71,8 @@ async function handleGetUser(supabase, body) {
   );
 }
 
-// --- HANDLE CREATE TRANSACTION (ADAPTADO PARA O NOVO SCHEMA) ---
-async function handleCreateTransaction(supabase, body) {
+// --- HANDLE CREATE TRANSACTION ---
+async function handleCreateTransaction(supabase: SupabaseClient, body: RequestBody): Promise<Response> {
   const { telegramChatId, amount, description, categoryName, accountName, type, date } = body;
 
   if (!telegramChatId || amount === undefined || !type) {
@@ -78,7 +91,7 @@ async function handleCreateTransaction(supabase, body) {
   const { id: userId, household_id: householdId } = profile;
 
   // 2. Resolver Categoria (Busca ou Cria)
-  let categoryId = null;
+  let categoryId: string | null = null;
   const targetCategory = categoryName || "Outros";
 
   const { data: existingCats } = await supabase
@@ -101,8 +114,8 @@ async function handleCreateTransaction(supabase, body) {
   }
 
   // 3. Resolver Conta (A Lógica Complexa de 3 Tabelas)
-  let paymentMethodId = null;
-  let paymentMethodType = null; // 'credit_card', 'bank_account', 'wallet'
+  let paymentMethodId: string | null = null;
+  let paymentMethodType: string | null = null;
 
   if (accountName) {
     // A. Tenta achar em Cartões de Crédito
@@ -196,7 +209,6 @@ async function handleCreateTransaction(supabase, body) {
       category_id: categoryId,
       household_id: householdId,
       created_by_profile_id: userId,
-      // Novos campos de vínculo dinâmico
       payment_method_id: paymentMethodId,
       payment_method_type: paymentMethodType,
     })
