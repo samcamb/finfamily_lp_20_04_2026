@@ -301,6 +301,10 @@ export type Database = {
           id: string
           is_active: boolean | null
           name: string
+          payment_method_id: string | null
+          payment_method_type:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           start_date: string
           type: string
           updated_at: string
@@ -317,6 +321,10 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name: string
+          payment_method_id?: string | null
+          payment_method_type?:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           start_date?: string
           type: string
           updated_at?: string
@@ -333,6 +341,10 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name?: string
+          payment_method_id?: string | null
+          payment_method_type?:
+            | Database["public"]["Enums"]["payment_method_type"]
+            | null
           start_date?: string
           type?: string
           updated_at?: string

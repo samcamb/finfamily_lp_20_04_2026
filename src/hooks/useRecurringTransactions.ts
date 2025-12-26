@@ -11,6 +11,8 @@ export interface RecurringTransaction {
   frequency: 'monthly' | 'weekly' | 'yearly';
   day_of_month: number;
   category_id: string | null;
+  payment_method_type: 'bank_account' | 'credit_card' | 'wallet' | null;
+  payment_method_id: string | null;
   start_date: string;
   end_date: string | null;
   is_active: boolean;
@@ -27,6 +29,8 @@ export interface CreateRecurringData {
   frequency?: 'monthly' | 'weekly' | 'yearly';
   day_of_month?: number;
   category_id?: string | null;
+  payment_method_type?: 'bank_account' | 'credit_card' | 'wallet' | null;
+  payment_method_id?: string | null;
   start_date?: string;
   end_date?: string | null;
 }
@@ -39,6 +43,8 @@ export interface UpdateRecurringData {
   frequency?: 'monthly' | 'weekly' | 'yearly';
   day_of_month?: number;
   category_id?: string | null;
+  payment_method_type?: 'bank_account' | 'credit_card' | 'wallet' | null;
+  payment_method_id?: string | null;
   start_date?: string;
   end_date?: string | null;
   is_active?: boolean;
@@ -153,13 +159,13 @@ export function useRecurringTransactions() {
   });
 
   // Generate forecast for the next N months
-  const generateForecast = (months: number = 12): MonthlyForecast[] => {
+  const generateForecast = (months: number = 12, initialBalance: number = 0): MonthlyForecast[] => {
     const transactions = recurringQuery.data ?? [];
     const futureTransactions = futureTransactionsQuery.data ?? [];
     const activeTransactions = transactions.filter(t => t.is_active);
     
     const forecast: MonthlyForecast[] = [];
-    let accumulated = 0;
+    let accumulated = initialBalance;
     
     for (let i = 0; i < months; i++) {
       const targetDate = addMonths(new Date(), i);
