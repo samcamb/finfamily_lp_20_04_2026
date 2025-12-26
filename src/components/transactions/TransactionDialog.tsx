@@ -42,20 +42,25 @@ interface SubmitData {
 
 interface TransactionDialogProps {
   open: boolean;
-  onOpenChange: () => void;
-  transaction: Transaction | null;
-  categories: Category[];
-  onSubmit: (data: SubmitData) => Promise<void>;
-  isSubmitting: boolean;
+  onOpenChange: (open: boolean) => void;
+  transaction?: Transaction | null;
+  categories?: Category[];
+  onSubmit?: (data: SubmitData) => Promise<void>;
+  isSubmitting?: boolean;
+  preselectedPaymentMethod?: {
+    type: 'bank_account' | 'credit_card' | 'wallet';
+    id: string;
+  };
 }
 
 export function TransactionDialog({
   open,
   onOpenChange,
-  transaction,
-  categories,
+  transaction = null,
+  categories = [],
   onSubmit,
-  isSubmitting,
+  isSubmitting = false,
+  preselectedPaymentMethod,
 }: TransactionDialogProps) {
   const { accounts, cards, wallets } = useAllPaymentMethods();
   const [enableInstallments, setEnableInstallments] = useState(false);
@@ -96,14 +101,14 @@ export function TransactionDialog({
         description: '',
         date: format(new Date(), 'yyyy-MM-dd'),
         category_id: '',
-        payment_method_id: '',
+        payment_method_id: preselectedPaymentMethod?.id || '',
         is_paid: true,
         receipt_url: '',
         installment_total: 2,
       });
       setEnableInstallments(false);
     }
-  }, [transaction, form]);
+  }, [transaction, form, preselectedPaymentMethod]);
 
   const handleSubmit = async (data: TransactionFormData) => {
     let paymentMethodType: 'bank_account' | 'credit_card' | 'wallet' | undefined;
@@ -406,7 +411,7 @@ export function TransactionDialog({
             />
 
             <div className="flex justify-end gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={onOpenChange}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={isSubmitting}>

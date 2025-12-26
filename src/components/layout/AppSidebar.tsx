@@ -5,7 +5,8 @@ import {
   LogOut,
   Wallet,
   Target,
-  TrendingUp
+  TrendingUp,
+  CreditCard
 } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils';
 const mainNavItems = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard },
   { title: 'Transações', url: '/transactions', icon: Receipt },
+  { title: 'Faturas', url: '/invoices', icon: CreditCard },
   { title: 'Metas', url: '/goals', icon: Target },
   { title: 'Projeção', url: '/forecast', icon: TrendingUp },
   { title: 'Configurações', url: '/settings', icon: Settings },

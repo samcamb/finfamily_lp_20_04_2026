@@ -36,9 +36,11 @@ export default function Transactions() {
     await deleteTransaction.mutateAsync(id);
   };
 
-  const handleCloseDialog = () => {
-    setDialogOpen(false);
-    setEditingTransaction(null);
+  const handleCloseDialog = (open?: boolean) => {
+    if (open === false || open === undefined) {
+      setDialogOpen(false);
+      setEditingTransaction(null);
+    }
   };
 
   return (

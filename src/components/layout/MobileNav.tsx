@@ -1,4 +1,4 @@
-import { LayoutDashboard, Receipt, Settings, Plus, Target, TrendingUp } from 'lucide-react';
+import { LayoutDashboard, Receipt, Settings, Plus, Target, TrendingUp, CreditCard } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,8 @@ interface MobileNavProps {
 
 const navItems = [
   { title: 'Home', url: '/dashboard', icon: LayoutDashboard },
+  { title: 'Faturas', url: '/invoices', icon: CreditCard },
   { title: 'Metas', url: '/goals', icon: Target },
-  { title: 'Projeção', url: '/forecast', icon: TrendingUp },
   { title: 'Config', url: '/settings/members', icon: Settings },
 ];
 
