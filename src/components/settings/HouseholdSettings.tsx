@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Crown, User, UserPlus, Clock, Trash2, Copy } from 'lucide-react';
+import { Loader2, Crown, User, UserPlus, Clock, Trash2, Copy, Users, Baby } from 'lucide-react';
 import { InviteMemberDialog } from './InviteMemberDialog';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -148,12 +148,11 @@ export function HouseholdSettings() {
                       </p>
                     </div>
                   </div>
-                  <Badge variant={member.role === 'admin' ? 'default' : 'secondary'}>
-                    {member.role === 'admin' ? (
-                      <><Crown className="h-3 w-3 mr-1" /> Admin</>
-                    ) : (
-                      <><User className="h-3 w-3 mr-1" /> Membro</>
-                    )}
+                  <Badge variant={member.role === 'admin' ? 'default' : member.role === 'parent' ? 'secondary' : 'outline'}>
+                    {member.role === 'admin' && <><Crown className="h-3 w-3 mr-1" /> Admin</>}
+                    {member.role === 'parent' && <><Users className="h-3 w-3 mr-1" /> Pai/Mãe</>}
+                    {member.role === 'child' && <><Baby className="h-3 w-3 mr-1" /> Filho(a)</>}
+                    {member.role === 'member' && <><User className="h-3 w-3 mr-1" /> Membro</>}
                   </Badge>
                 </div>
               ))}

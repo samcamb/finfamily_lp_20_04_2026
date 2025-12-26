@@ -250,6 +250,67 @@ export type Database = {
           },
         ]
       }
+      payment_method_permissions: {
+        Row: {
+          can_transact: boolean | null
+          can_view: boolean | null
+          created_at: string | null
+          granted_by: string | null
+          household_id: string
+          id: string
+          payment_method_id: string
+          payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          can_transact?: boolean | null
+          can_view?: boolean | null
+          created_at?: string | null
+          granted_by?: string | null
+          household_id: string
+          id?: string
+          payment_method_id: string
+          payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          can_transact?: boolean | null
+          can_view?: boolean | null
+          created_at?: string | null
+          granted_by?: string | null
+          household_id?: string
+          id?: string
+          payment_method_id?: string
+          payment_method_type?: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_method_permissions_granted_by_fkey"
+            columns: ["granted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_method_permissions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_method_permissions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -511,6 +572,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_transact_payment_method: {
+        Args: {
+          _payment_method_id: string
+          _payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      can_view_payment_method: {
+        Args: {
+          _payment_method_id: string
+          _payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       get_user_email: { Args: { _user_id: string }; Returns: string }
       get_user_household_id: { Args: { _user_id: string }; Returns: string }
       has_role: {
@@ -520,6 +597,8 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_child: { Args: { _user_id: string }; Returns: boolean }
+      is_parent_or_admin: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "member" | "parent" | "child"
