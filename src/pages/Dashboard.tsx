@@ -3,20 +3,34 @@ import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { KPICard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/EmptyState';
-import { useTransactions, PeriodFilter } from '@/hooks/useTransactions';
+import { useTransactions } from '@/hooks/useTransactions';
 import { useAllTransactions } from '@/hooks/useAllTransactions';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { usePendingTransactions } from '@/hooks/usePendingTransactions';
 import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard, Clock, ArrowRight } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { MonthPicker } from '@/components/ui/month-picker';
 import { CategoryPieChart } from '@/components/charts/CategoryPieChart';
 import { MonthlyEvolutionChart } from '@/components/charts/MonthlyEvolutionChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { startOfMonth, endOfMonth, format } from 'date-fns';
 
 export default function Dashboard() {
-  const [period, setPeriod] = useState<PeriodFilter>('this-month');
-  const { transactions, summary, isLoading } = useTransactions({ period });
+  const now = new Date();
+  const [selectedMonth, setSelectedMonth] = useState({ 
+    month: now.getMonth(), 
+    year: now.getFullYear() 
+  });
+
+  // Calculate date range from selected month
+  const startDate = format(startOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
+  const endDate = format(endOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
+
+  const { transactions, summary, isLoading } = useTransactions({ 
+    period: 'custom',
+    startDate,
+    endDate 
+  });
   const { transactions: allTransactions } = useAllTransactions();
   const { accounts, cards, wallets } = useAllPaymentMethods();
   const { pendingTransactions, totalPending, pendingCount } = usePendingTransactions();
@@ -37,20 +51,10 @@ export default function Dashboard() {
             <h1 className="text-2xl font-bold">Dashboard</h1>
             <p className="text-muted-foreground">Visão geral das finanças</p>
           </div>
-          <Select value={period} onValueChange={(v) => setPeriod(v as PeriodFilter)}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="this-month">Este Mês</SelectItem>
-              <SelectItem value="last-month">Mês Passado</SelectItem>
-              <SelectItem value="year">Este Ano</SelectItem>
-              <SelectItem value="next-month">Próximo Mês</SelectItem>
-              <SelectItem value="next-3-months">Próximos 3 Meses</SelectItem>
-              <SelectItem value="next-year">Próximo Ano</SelectItem>
-              <SelectItem value="all">Todas</SelectItem>
-            </SelectContent>
-          </Select>
+          <MonthPicker 
+            value={selectedMonth} 
+            onChange={setSelectedMonth} 
+          />
         </div>
 
         {/* KPIs - Period Summary */}
@@ -62,16 +66,16 @@ export default function Dashboard() {
 
         {/* Pending Bills Card */}
         {pendingCount > 0 && (
-          <Card className="border-amber-500/30 bg-amber-500/5">
+          <Card className="border-warning/30 bg-warning/5">
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10">
-                    <Clock className="h-5 w-5 text-amber-500" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warning/10">
+                    <Clock className="h-5 w-5 text-warning" />
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Contas Pendentes</p>
-                    <p className="text-xl font-bold text-amber-600">R$ {totalPending.toFixed(2)}</p>
+                    <p className="text-xl font-bold text-warning">R$ {totalPending.toFixed(2)}</p>
                     <p className="text-xs text-muted-foreground">{pendingCount} transações</p>
                   </div>
                 </div>
@@ -117,8 +121,8 @@ export default function Dashboard() {
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10">
-                  <CreditCard className="h-5 w-5 text-amber-500" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warning/10">
+                  <CreditCard className="h-5 w-5 text-warning" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Limite Disponível</p>

@@ -10,6 +10,7 @@ export type PeriodFilter =
   | 'next-month' 
   | 'next-3-months' 
   | 'next-year' 
+  | 'custom'
   | 'all';
 
 export interface Transaction {
@@ -49,9 +50,11 @@ export interface TransactionFilters {
   period: PeriodFilter;
   memberId?: string;
   categoryId?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
-function getDateRange(period: PeriodFilter): { start: string; end: string } | null {
+function getDateRange(period: PeriodFilter, startDate?: string, endDate?: string): { start: string; end: string } | null {
   const now = new Date();
   
   switch (period) {
@@ -88,6 +91,11 @@ function getDateRange(period: PeriodFilter): { start: string; end: string } | nu
         start: format(startOfYear(nextYear), 'yyyy-MM-dd'),
         end: format(endOfYear(nextYear), 'yyyy-MM-dd')
       };
+    case 'custom':
+      if (startDate && endDate) {
+        return { start: startDate, end: endDate };
+      }
+      return null;
     case 'all':
       return null; // No date filter
   }
@@ -96,7 +104,7 @@ function getDateRange(period: PeriodFilter): { start: string; end: string } | nu
 export function useTransactions(filters: TransactionFilters) {
   const { profile } = useAuth();
   const queryClient = useQueryClient();
-  const dateRange = getDateRange(filters.period);
+  const dateRange = getDateRange(filters.period, filters.startDate, filters.endDate);
 
   const { data: transactions = [], isLoading, error } = useQuery({
     queryKey: ['transactions', profile?.household_id, filters],

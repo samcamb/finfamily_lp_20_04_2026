@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { QuickDateButtons } from '@/components/ui/quick-date-buttons';
 import { Transaction } from '@/hooks/useTransactions';
 import { Category } from '@/hooks/useCategories';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
@@ -123,7 +124,7 @@ export function TransactionDialog({
       }
     }
     
-    await onSubmit({
+    await onSubmit?.({
       amount: data.amount,
       description: data.description || undefined,
       date: data.date,
@@ -153,274 +154,282 @@ export function TransactionDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{transaction ? 'Editar Transação' : 'Nova Transação'}</DialogTitle>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={transaction ? 'Editar Transação' : 'Nova Transação'}
+    >
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+          <FormField
+            control={form.control}
+            name="amount"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Valor (R$)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    inputMode="decimal"
+                    className="text-lg"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="category_id"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Categoria</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma categoria" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {incomeCategories.length > 0 && (
+                      <>
+                        <SelectItem value="header-income" disabled className="font-semibold text-success">
+                          Receitas
+                        </SelectItem>
+                        {incomeCategories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                    {expenseCategories.length > 0 && (
+                      <>
+                        <SelectItem value="header-expense" disabled className="font-semibold text-destructive">
+                          Despesas
+                        </SelectItem>
+                        {expenseCategories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="payment_method_id"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Método de Pagamento</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione um método" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {accounts.length > 0 && (
+                      <>
+                        <SelectItem value="header-bank" disabled className="font-semibold text-muted-foreground">
+                          <span className="flex items-center">
+                            <Building2 className="h-4 w-4 mr-2" />
+                            Contas Bancárias
+                          </span>
+                        </SelectItem>
+                        {accounts.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            <span className="flex items-center">
+                              {getPaymentMethodIcon('bank_account')}
+                              {account.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                    {cards.length > 0 && (
+                      <>
+                        <SelectItem value="header-card" disabled className="font-semibold text-muted-foreground">
+                          <span className="flex items-center">
+                            <CreditCard className="h-4 w-4 mr-2" />
+                            Cartões de Crédito
+                          </span>
+                        </SelectItem>
+                        {cards.map((card) => (
+                          <SelectItem key={card.id} value={card.id}>
+                            <span className="flex items-center">
+                              {getPaymentMethodIcon('credit_card')}
+                              {card.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                    {wallets.length > 0 && (
+                      <>
+                        <SelectItem value="header-wallet" disabled className="font-semibold text-muted-foreground">
+                          <span className="flex items-center">
+                            <Wallet className="h-4 w-4 mr-2" />
+                            Carteiras
+                          </span>
+                        </SelectItem>
+                        {wallets.map((wallet) => (
+                          <SelectItem key={wallet.id} value={wallet.id}>
+                            <span className="flex items-center">
+                              {getPaymentMethodIcon('wallet')}
+                              {wallet.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          {/* Installment toggle - only for credit cards */}
+          {isCreditCard && !transaction && (
+            <div className="flex items-center justify-between rounded-lg border p-3">
+              <div className="space-y-0.5">
+                <FormLabel className="text-base">Parcelar</FormLabel>
+                <p className="text-sm text-muted-foreground">Dividir em várias parcelas</p>
+              </div>
+              <Switch
+                checked={enableInstallments}
+                onCheckedChange={setEnableInstallments}
+              />
+            </div>
+          )}
+
+          {enableInstallments && isCreditCard && !transaction && (
             <FormField
               control={form.control}
-              name="amount"
+              name="installment_total"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valor (R$)</FormLabel>
+                  <FormLabel>Número de Parcelas</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0.00"
+                      min="2"
+                      max="48"
+                      inputMode="numeric"
                       {...field}
                     />
                   </FormControl>
+                  <p className="text-xs text-muted-foreground">
+                    {field.value}x de R$ {(form.watch('amount') / (field.value || 1)).toFixed(2)}
+                  </p>
                   <FormMessage />
                 </FormItem>
               )}
             />
+          )}
 
-            <FormField
-              control={form.control}
-              name="category_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Categoria</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione uma categoria" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {incomeCategories.length > 0 && (
-                        <>
-                          <SelectItem value="header-income" disabled className="font-semibold text-success">
-                            Receitas
-                          </SelectItem>
-                          {incomeCategories.map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                      {expenseCategories.length > 0 && (
-                        <>
-                          <SelectItem value="header-expense" disabled className="font-semibold text-destructive">
-                            Despesas
-                          </SelectItem>
-                          {expenseCategories.map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <FormField
+            control={form.control}
+            name="date"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Data</FormLabel>
+                {/* Quick date buttons for mobile */}
+                <QuickDateButtons 
+                  value={field.value} 
+                  onChange={field.onChange}
+                  className="mb-2"
+                />
+                <FormControl>
+                  <Input type="date" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-            <FormField
-              control={form.control}
-              name="payment_method_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Método de Pagamento</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione um método" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accounts.length > 0 && (
-                        <>
-                          <SelectItem value="header-bank" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center">
-                              <Building2 className="h-4 w-4 mr-2" />
-                              Contas Bancárias
-                            </span>
-                          </SelectItem>
-                          {accounts.map((account) => (
-                            <SelectItem key={account.id} value={account.id}>
-                              <span className="flex items-center">
-                                {getPaymentMethodIcon('bank_account')}
-                                {account.name}
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                      {cards.length > 0 && (
-                        <>
-                          <SelectItem value="header-card" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center">
-                              <CreditCard className="h-4 w-4 mr-2" />
-                              Cartões de Crédito
-                            </span>
-                          </SelectItem>
-                          {cards.map((card) => (
-                            <SelectItem key={card.id} value={card.id}>
-                              <span className="flex items-center">
-                                {getPaymentMethodIcon('credit_card')}
-                                {card.name}
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                      {wallets.length > 0 && (
-                        <>
-                          <SelectItem value="header-wallet" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center">
-                              <Wallet className="h-4 w-4 mr-2" />
-                              Carteiras
-                            </span>
-                          </SelectItem>
-                          {wallets.map((wallet) => (
-                            <SelectItem key={wallet.id} value={wallet.id}>
-                              <span className="flex items-center">
-                                {getPaymentMethodIcon('wallet')}
-                                {wallet.name}
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <FormField
+            control={form.control}
+            name="description"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Descrição (opcional)</FormLabel>
+                <FormControl>
+                  <Textarea
+                    placeholder="Ex: Compras no supermercado"
+                    className="resize-none"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-            {/* Installment toggle - only for credit cards */}
-            {isCreditCard && !transaction && (
+          {/* Paid status toggle */}
+          <FormField
+            control={form.control}
+            name="is_paid"
+            render={({ field }) => (
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5">
-                  <FormLabel className="text-base">Parcelar</FormLabel>
-                  <p className="text-sm text-muted-foreground">Dividir em várias parcelas</p>
+                  <FormLabel className="text-base">Status</FormLabel>
+                  <p className="text-sm text-muted-foreground">
+                    {field.value ? 'Pago' : 'Pendente'}
+                  </p>
                 </div>
                 <Switch
-                  checked={enableInstallments}
-                  onCheckedChange={setEnableInstallments}
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
                 />
               </div>
             )}
+          />
 
-            {enableInstallments && isCreditCard && !transaction && (
-              <FormField
-                control={form.control}
-                name="installment_total"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Número de Parcelas</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min="2"
-                        max="48"
-                        {...field}
-                      />
-                    </FormControl>
-                    <p className="text-xs text-muted-foreground">
-                      {field.value}x de R$ {(form.watch('amount') / (field.value || 1)).toFixed(2)}
-                    </p>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            <FormField
-              control={form.control}
-              name="date"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Data</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Descrição (opcional)</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Ex: Compras no supermercado"
-                      className="resize-none"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Paid status toggle */}
-            <FormField
-              control={form.control}
-              name="is_paid"
-              render={({ field }) => (
-                <div className="flex items-center justify-between rounded-lg border p-3">
-                  <div className="space-y-0.5">
-                    <FormLabel className="text-base">Status</FormLabel>
-                    <p className="text-sm text-muted-foreground">
-                      {field.value ? 'Pago' : 'Pendente'}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
+          {/* Receipt URL input */}
+          <FormField
+            control={form.control}
+            name="receipt_url"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="flex items-center gap-2">
+                  <Link className="h-4 w-4" />
+                  Link do Comprovante (opcional)
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    type="url"
+                    placeholder="https://t.me/..."
+                    {...field}
                   />
-                </div>
-              )}
-            />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-            {/* Receipt URL input */}
-            <FormField
-              control={form.control}
-              name="receipt_url"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                    <Link className="h-4 w-4" />
-                    Link do Comprovante (opcional)
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      type="url"
-                      placeholder="https://t.me/..."
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="flex justify-end gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Salvando...' : transaction ? 'Atualizar' : 'Criar'}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Salvando...' : transaction ? 'Atualizar' : 'Criar'}
+            </Button>
+          </div>
+        </form>
+      </Form>
+    </ResponsiveDialog>
   );
 }
