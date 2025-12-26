@@ -64,19 +64,19 @@ export default function Transactions() {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">Receitas</p>
-            <p className="text-xl font-bold text-success">R$ {summary.income.toFixed(2)}</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          <div className="rounded-xl border bg-card p-2 sm:p-4">
+            <p className="text-[10px] sm:text-sm text-muted-foreground">Receitas</p>
+            <p className="text-sm sm:text-xl font-bold text-success">R$ {summary.income.toFixed(0)}</p>
           </div>
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">Despesas</p>
-            <p className="text-xl font-bold text-destructive">R$ {summary.expense.toFixed(2)}</p>
+          <div className="rounded-xl border bg-card p-2 sm:p-4">
+            <p className="text-[10px] sm:text-sm text-muted-foreground">Despesas</p>
+            <p className="text-sm sm:text-xl font-bold text-destructive">R$ {summary.expense.toFixed(0)}</p>
           </div>
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">Saldo</p>
-            <p className={`text-xl font-bold ${summary.balance >= 0 ? 'text-success' : 'text-destructive'}`}>
-              R$ {summary.balance.toFixed(2)}
+          <div className="rounded-xl border bg-card p-2 sm:p-4">
+            <p className="text-[10px] sm:text-sm text-muted-foreground">Saldo</p>
+            <p className={`text-sm sm:text-xl font-bold ${summary.balance >= 0 ? 'text-success' : 'text-destructive'}`}>
+              R$ {summary.balance.toFixed(0)}
             </p>
           </div>
         </div>

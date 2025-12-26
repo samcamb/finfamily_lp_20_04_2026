@@ -58,10 +58,10 @@ export default function Dashboard() {
         </div>
 
         {/* KPIs - Period Summary */}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <KPICard title="Receitas" value={summary.income} icon={TrendingUp} variant="success" />
           <KPICard title="Despesas" value={summary.expense} icon={TrendingDown} variant="destructive" />
-          <KPICard title="Saldo do Período" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
+          <KPICard title="Saldo" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
         </div>
 
         {/* Pending Bills Card */}
@@ -91,42 +91,42 @@ export default function Dashboard() {
         )}
 
         {/* Account Balances */}
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                  <Building2 className="h-5 w-5 text-primary" />
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          <Card className="p-0">
+            <CardContent className="p-3 sm:pt-6 sm:px-6">
+              <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-primary/10">
+                  <Building2 className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
                 </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Contas Bancárias</p>
-                  <p className="text-xl font-bold">R$ {totalBankBalance.toFixed(2)}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success/10">
-                  <Wallet className="h-5 w-5 text-success" />
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Carteiras</p>
-                  <p className="text-xl font-bold">R$ {totalWalletBalance.toFixed(2)}</p>
+                <div className="text-center sm:text-left">
+                  <p className="text-[10px] sm:text-sm text-muted-foreground">Bancos</p>
+                  <p className="text-sm sm:text-xl font-bold">R$ {totalBankBalance.toFixed(0)}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warning/10">
-                  <CreditCard className="h-5 w-5 text-warning" />
+          <Card className="p-0">
+            <CardContent className="p-3 sm:pt-6 sm:px-6">
+              <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-success/10">
+                  <Wallet className="h-4 w-4 sm:h-5 sm:w-5 text-success" />
                 </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Limite Disponível</p>
-                  <p className="text-xl font-bold">R$ {totalAvailableCredit.toFixed(2)}</p>
+                <div className="text-center sm:text-left">
+                  <p className="text-[10px] sm:text-sm text-muted-foreground">Carteiras</p>
+                  <p className="text-sm sm:text-xl font-bold">R$ {totalWalletBalance.toFixed(0)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="p-0">
+            <CardContent className="p-3 sm:pt-6 sm:px-6">
+              <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-warning/10">
+                  <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 text-warning" />
+                </div>
+                <div className="text-center sm:text-left">
+                  <p className="text-[10px] sm:text-sm text-muted-foreground">Limite</p>
+                  <p className="text-sm sm:text-xl font-bold">R$ {totalAvailableCredit.toFixed(0)}</p>
                 </div>
               </div>
             </CardContent>
@@ -134,21 +134,21 @@ export default function Dashboard() {
         </div>
 
         {/* Charts Section */}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-medium">Despesas por Categoria</CardTitle>
+            <CardHeader className="pb-2 px-3 sm:px-6">
+              <CardTitle className="text-sm sm:text-base font-medium">Despesas por Categoria</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-2 sm:px-6">
               <CategoryPieChart transactions={transactions} type="expense" />
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-medium">Receitas por Categoria</CardTitle>
+            <CardHeader className="pb-2 px-3 sm:px-6">
+              <CardTitle className="text-sm sm:text-base font-medium">Receitas por Categoria</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-2 sm:px-6">
               <CategoryPieChart transactions={transactions} type="income" />
             </CardContent>
           </Card>

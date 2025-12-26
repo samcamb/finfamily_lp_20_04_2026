@@ -149,48 +149,48 @@ export default function Forecast() {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Projeção Financeira</h1>
-            <p className="text-muted-foreground">
+            <h1 className="text-xl sm:text-2xl font-bold text-foreground">Projeção Financeira</h1>
+            <p className="text-sm text-muted-foreground hidden sm:block">
               Visualize seu futuro financeiro com base nas receitas e despesas recorrentes
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => handleNewTransaction('income')}>
-              <ArrowUpCircle className="h-4 w-4 mr-2 text-success" />
-              Receita
+            <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={() => handleNewTransaction('income')}>
+              <ArrowUpCircle className="h-4 w-4 sm:mr-2 text-success" />
+              <span className="hidden sm:inline">Receita</span>
             </Button>
-            <Button variant="outline" onClick={() => handleNewTransaction('expense')}>
-              <ArrowDownCircle className="h-4 w-4 mr-2 text-destructive" />
-              Despesa
+            <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={() => handleNewTransaction('expense')}>
+              <ArrowDownCircle className="h-4 w-4 sm:mr-2 text-destructive" />
+              <span className="hidden sm:inline">Despesa</span>
             </Button>
           </div>
         </div>
 
         {/* KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
           <KPICard
-            title="Receitas Mensais"
+            title="Receitas"
             value={formatCurrency(totalMonthlyIncome)}
             icon={ArrowUpCircle}
             variant="success"
           />
           <KPICard
-            title="Despesas Mensais"
+            title="Despesas"
             value={formatCurrency(totalMonthlyExpenses)}
             icon={ArrowDownCircle}
             variant="destructive"
           />
           <KPICard
-            title="Capacidade de Poupança"
+            title="Poupança"
             value={formatCurrency(monthlySavingsCapacity)}
             variant={monthlySavingsCapacity >= 0 ? 'success' : 'destructive'}
           />
           <KPICard
-            title="Esforço p/ Metas"
+            title="Metas"
             value={formatCurrency(totalGoalsEffort)}
             variant={totalGoalsEffort <= monthlySavingsCapacity ? 'default' : 'warning'}
           />
@@ -235,19 +235,20 @@ export default function Forecast() {
         {(recurring.length > 0 || futureTransactions.length > 0) && <ForecastChart data={forecastData} />}
 
         {/* Recurring Transactions Lists */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* Income */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <ArrowUpCircle className="h-5 w-5 text-success" />
-                Receitas Recorrentes
+            <CardHeader className="flex flex-row items-center justify-between pb-2 px-3 sm:px-6">
+              <CardTitle className="text-sm sm:text-lg flex items-center gap-2">
+                <ArrowUpCircle className="h-4 w-4 sm:h-5 sm:w-5 text-success" />
+                <span className="hidden sm:inline">Receitas Recorrentes</span>
+                <span className="sm:hidden">Receitas</span>
               </CardTitle>
               <Button size="sm" variant="ghost" onClick={() => handleNewTransaction('income')}>
                 <Plus className="h-4 w-4" />
               </Button>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-3 sm:px-6">
               {incomeTransactions.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">
                   Nenhuma receita cadastrada
@@ -304,16 +305,17 @@ export default function Forecast() {
 
           {/* Expenses */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <ArrowDownCircle className="h-5 w-5 text-destructive" />
-                Despesas Recorrentes
+            <CardHeader className="flex flex-row items-center justify-between pb-2 px-3 sm:px-6">
+              <CardTitle className="text-sm sm:text-lg flex items-center gap-2">
+                <ArrowDownCircle className="h-4 w-4 sm:h-5 sm:w-5 text-destructive" />
+                <span className="hidden sm:inline">Despesas Recorrentes</span>
+                <span className="sm:hidden">Despesas</span>
               </CardTitle>
               <Button size="sm" variant="ghost" onClick={() => handleNewTransaction('expense')}>
                 <Plus className="h-4 w-4" />
               </Button>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-3 sm:px-6">
               {expenseTransactions.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">
                   Nenhuma despesa cadastrada

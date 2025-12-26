@@ -1,4 +1,4 @@
-import { LayoutDashboard, Receipt, Settings, Plus, Target, TrendingUp, CreditCard } from 'lucide-react';
+import { LayoutDashboard, Receipt, Plus, TrendingUp, CreditCard } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -9,18 +9,15 @@ interface MobileNavProps {
 
 const navItems = [
   { title: 'Home', url: '/dashboard', icon: LayoutDashboard },
+  { title: 'Transações', url: '/transactions', icon: Receipt },
   { title: 'Faturas', url: '/invoices', icon: CreditCard },
-  { title: 'Metas', url: '/goals', icon: Target },
-  { title: 'Config', url: '/settings/members', icon: Settings },
+  { title: 'Projeções', url: '/forecast', icon: TrendingUp },
 ];
 
 export function MobileNav({ onAddClick }: MobileNavProps) {
   const location = useLocation();
 
   const isActive = (path: string) => {
-    if (path === '/settings/members') {
-      return location.pathname.startsWith('/settings');
-    }
     return location.pathname === path;
   };
 
@@ -29,7 +26,7 @@ export function MobileNav({ onAddClick }: MobileNavProps) {
       <nav className="flex items-center justify-around h-16 px-2">
         {navItems.map((item, index) => (
           <div key={item.title} className="contents">
-            {index === 1 && onAddClick && (
+            {index === 2 && onAddClick && (
               <Button
                 size="icon"
                 className="h-12 w-12 rounded-full shadow-lg -mt-6"
@@ -41,14 +38,14 @@ export function MobileNav({ onAddClick }: MobileNavProps) {
             <NavLink
               to={item.url}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-lg transition-colors min-w-[60px]",
+                "flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-lg transition-colors min-w-[56px]",
                 isActive(item.url)
                   ? "text-primary"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
               <item.icon className="h-5 w-5" />
-              <span className="text-xs font-medium">{item.title}</span>
+              <span className="text-[10px] font-medium">{item.title}</span>
             </NavLink>
           </div>
         ))}
