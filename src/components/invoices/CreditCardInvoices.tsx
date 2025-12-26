@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useCreditCardInvoices } from '@/hooks/useCreditCardInvoices';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronLeft, ChevronRight, CreditCard, Calendar, Clock, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CreditCard, Calendar, Clock, CheckCircle2, Plus, Banknote } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
@@ -13,23 +13,36 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+import { PayInvoiceDialog } from './PayInvoiceDialog';
+import { TransactionDialog } from '@/components/transactions/TransactionDialog';
+
+interface PayingInvoice {
+  cardId: string;
+  cardName: string;
+  total: number;
+  periodLabel: string;
+}
+
+interface AddingPurchase {
+  cardId: string;
+  cardName: string;
+}
 
 export function CreditCardInvoices() {
   const [monthOffset, setMonthOffset] = useState(0);
   const { invoices, isLoading } = useCreditCardInvoices(monthOffset);
+  const [payingInvoice, setPayingInvoice] = useState<PayingInvoice | null>(null);
+  const [addingPurchase, setAddingPurchase] = useState<AddingPurchase | null>(null);
 
   if (isLoading) {
     return (
       <div className="space-y-4">
         {[1, 2].map((i) => (
           <Card key={i}>
-            <CardHeader>
+            <div className="p-4">
               <Skeleton className="h-6 w-48" />
-              <Skeleton className="h-4 w-32" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-20 w-full" />
-            </CardContent>
+              <Skeleton className="h-4 w-32 mt-2" />
+            </div>
           </Card>
         ))}
       </div>
@@ -148,11 +161,60 @@ export function CreditCardInvoices() {
                     Nenhuma transação nesta fatura
                   </p>
                 )}
+
+                {/* Action Buttons */}
+                <div className="flex gap-2 pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setAddingPurchase({
+                      cardId: invoice.cardId,
+                      cardName: invoice.cardName,
+                    })}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nova Compra
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setPayingInvoice({
+                      cardId: invoice.cardId,
+                      cardName: invoice.cardName,
+                      total: invoice.total,
+                      periodLabel: invoice.period.label,
+                    })}
+                    disabled={invoice.total === 0}
+                  >
+                    <Banknote className="h-4 w-4 mr-2" />
+                    Pagar Fatura
+                  </Button>
+                </div>
               </div>
             </AccordionContent>
           </AccordionItem>
         ))}
       </Accordion>
+
+      {/* Pay Invoice Dialog */}
+      <PayInvoiceDialog
+        open={!!payingInvoice}
+        onOpenChange={(open) => !open && setPayingInvoice(null)}
+        invoice={payingInvoice}
+      />
+
+      {/* Add Purchase Dialog - reuses TransactionDialog */}
+      {addingPurchase && (
+        <TransactionDialog
+          open={!!addingPurchase}
+          onOpenChange={(open) => !open && setAddingPurchase(null)}
+          preselectedPaymentMethod={{
+            type: 'credit_card',
+            id: addingPurchase.cardId,
+          }}
+        />
+      )}
     </div>
   );
 }

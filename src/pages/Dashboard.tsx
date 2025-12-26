@@ -1,21 +1,25 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { KPICard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/EmptyState';
 import { useTransactions, PeriodFilter } from '@/hooks/useTransactions';
 import { useAllTransactions } from '@/hooks/useAllTransactions';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
-import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard } from 'lucide-react';
+import { usePendingTransactions } from '@/hooks/usePendingTransactions';
+import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard, Clock, ArrowRight } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CategoryPieChart } from '@/components/charts/CategoryPieChart';
 import { MonthlyEvolutionChart } from '@/components/charts/MonthlyEvolutionChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 
 export default function Dashboard() {
   const [period, setPeriod] = useState<PeriodFilter>('this-month');
   const { transactions, summary, isLoading } = useTransactions({ period });
   const { transactions: allTransactions } = useAllTransactions();
   const { accounts, cards, wallets } = useAllPaymentMethods();
+  const { pendingTransactions, totalPending, pendingCount } = usePendingTransactions();
 
   // Calculate totals
   const totalBankBalance = accounts.reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
@@ -55,6 +59,32 @@ export default function Dashboard() {
           <KPICard title="Despesas" value={summary.expense} icon={TrendingDown} variant="destructive" />
           <KPICard title="Saldo do Período" value={summary.balance} icon={Wallet} variant={summary.balance >= 0 ? 'success' : 'destructive'} />
         </div>
+
+        {/* Pending Bills Card */}
+        {pendingCount > 0 && (
+          <Card className="border-amber-500/30 bg-amber-500/5">
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10">
+                    <Clock className="h-5 w-5 text-amber-500" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Contas Pendentes</p>
+                    <p className="text-xl font-bold text-amber-600">R$ {totalPending.toFixed(2)}</p>
+                    <p className="text-xs text-muted-foreground">{pendingCount} transações</p>
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/transactions?filter=pending">
+                    Ver todas
+                    <ArrowRight className="h-4 w-4 ml-1" />
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Account Balances */}
         <div className="grid gap-4 md:grid-cols-3">
