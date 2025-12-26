@@ -7,9 +7,18 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  if (req.method !== "POST")
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
+  // Handle CORS preflight requests
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  // Only accept POST requests
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   try {
     const body = await req.json();
@@ -17,21 +26,32 @@ serve(async (req) => {
 
     const expectedSecret = Deno.env.get("N8N_WEBHOOK_SECRET");
     if (!expectedSecret || secret !== expectedSecret) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    if (action === "get_user") return await handleGetUser(supabase, body);
-    if (action === "create_transaction") return await handleCreateTransaction(supabase, body);
-
-    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: corsHeaders });
+    if (action === "get_user") {
+      return await handleGetUser(supabase, body);
+    } else if (action === "create_transaction") {
+      return await handleCreateTransaction(supabase, body);
+    } else {
+      return new Response(JSON.stringify({ error: "Invalid action" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
   } catch (error) {
-    return new Response(JSON.stringify({ error: "Internal server error", details: error.message }), {
+    // --- CORREÇÃO AQUI ---
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    return new Response(JSON.stringify({ error: "Internal server error", details: errorMessage }), {
       status: 500,
-      headers: corsHeaders,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
@@ -40,7 +60,10 @@ serve(async (req) => {
 async function handleGetUser(supabase: any, body: any) {
   const { telegramChatId } = body;
   if (!telegramChatId)
-    return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: "Missing telegramChatId" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -48,20 +71,27 @@ async function handleGetUser(supabase: any, body: any) {
     .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
 
-  if (!profile) return new Response(JSON.stringify({ error: "User not found" }), { status: 404, headers: corsHeaders });
+  if (!profile)
+    return new Response(JSON.stringify({ error: "User not found" }), {
+      status: 404,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
   return new Response(
     JSON.stringify({ userId: profile.id, householdId: profile.household_id, firstName: profile.first_name }),
-    { status: 200, headers: corsHeaders },
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
   );
 }
 
-// --- HANDLE CREATE TRANSACTION (MODO RESTRITO) ---
+// --- HANDLE CREATE TRANSACTION (MODO RESTRITO - SEM CRIAR CONTAS NOVAS) ---
 async function handleCreateTransaction(supabase: any, body: any) {
   const { telegramChatId, amount, description, categoryName, accountName, type, date } = body;
 
   if (!telegramChatId || amount === undefined || !type) {
-    return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: "Missing required fields" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   // 1. Identificar Usuário e Household
@@ -71,12 +101,15 @@ async function handleCreateTransaction(supabase: any, body: any) {
     .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
   if (!profile?.household_id)
-    return new Response(JSON.stringify({ error: "User/Household not found" }), { status: 404, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: "User/Household not found" }), {
+      status: 404,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
   const { id: userId, household_id: householdId, first_name: firstNameRaw } = profile;
   const firstName = firstNameRaw || "Membro";
 
-  // 2. Resolver Categoria (Busca ou Cria) - Mantemos criando categoria pois é útil
+  // 2. Resolver Categoria (Busca ou Cria)
   let categoryId = null;
   const targetCategory = categoryName || "Outros";
 
@@ -99,7 +132,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     if (newCat) categoryId = newCat.id;
   }
 
-  // 3. Resolver Conta (MODO RESTRITO - SEM CRIAR NOVAS CONTAS ALEATÓRIAS)
+  // 3. Resolver Conta (MODO RESTRITO)
   let paymentMethodId = null;
   let paymentMethodType = null;
   let finalAccountName = null;
@@ -120,8 +153,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     return ownerMatch ? ownerMatch : data[0];
   };
 
-  // A. Tenta achar a conta específica (Nubank, Itaú, etc)
-  // 1. Cartões
+  // A. Tenta achar a conta específica
   if (!paymentMethodId) {
     const acc = await findAccount("credit_cards", targetAccount);
     if (acc) {
@@ -130,7 +162,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
       finalAccountName = acc.name;
     }
   }
-  // 2. Bancos
   if (!paymentMethodId) {
     const acc = await findAccount("bank_accounts", targetAccount);
     if (acc) {
@@ -139,7 +170,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
       finalAccountName = acc.name;
     }
   }
-  // 3. Carteiras
   if (!paymentMethodId) {
     const acc = await findAccount("wallets", targetAccount);
     if (acc) {
@@ -149,11 +179,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
     }
   }
 
-  // B. FALLBACK (Se não achou nada, joga na CARTEIRA padrão em vez de criar)
+  // B. FALLBACK (Se não achou nada, joga na CARTEIRA padrão)
   if (!paymentMethodId) {
     console.log(`Conta '${targetAccount}' não encontrada. Usando Carteira padrão.`);
 
-    // Procura por qualquer carteira existente
     const { data: defaultWallet } = await supabase
       .from("wallets")
       .select("id, name")
@@ -166,7 +195,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
       paymentMethodType = "wallet";
       finalAccountName = defaultWallet.name;
     } else {
-      // ÚLTIMO RECURSO: Só cria se não existir NENHUMA carteira no sistema (primeiro uso)
+      // ÚLTIMO RECURSO: Cria carteira se não existir nenhuma
       const { data: newWa } = await supabase
         .from("wallets")
         .insert({ name: "Carteira Principal", balance: 0, household_id: householdId })
@@ -198,9 +227,12 @@ async function handleCreateTransaction(supabase: any, body: any) {
     .select("id")
     .single();
 
-  if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
+  if (error)
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
-  // Retorna os dados para o Telegram
   return new Response(
     JSON.stringify({
       success: true,
@@ -212,6 +244,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
       category: { name: targetCategory, wasCreated: false },
       account: { name: finalAccountName, type: paymentMethodType, wasCreated: false },
     }),
-    { status: 200, headers: corsHeaders },
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
   );
 }
