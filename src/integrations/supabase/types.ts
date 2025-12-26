@@ -539,6 +539,7 @@ export type Database = {
           household_id: string
           id: string
           name: string
+          owner_id: string | null
           updated_at: string
         }
         Insert: {
@@ -547,6 +548,7 @@ export type Database = {
           household_id: string
           id?: string
           name: string
+          owner_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -555,6 +557,7 @@ export type Database = {
           household_id?: string
           id?: string
           name?: string
+          owner_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -563,6 +566,13 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallets_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

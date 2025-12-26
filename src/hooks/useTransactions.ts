@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, addMonths, addYears, format } from 'date-fns';
 
 export type PeriodFilter = 
@@ -102,12 +103,13 @@ function getDateRange(period: PeriodFilter, startDate?: string, endDate?: string
 }
 
 export function useTransactions(filters: TransactionFilters) {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
+  const { isChild, canViewPaymentMethod } = usePermissions();
   const queryClient = useQueryClient();
   const dateRange = getDateRange(filters.period, filters.startDate, filters.endDate);
 
   const { data: transactions = [], isLoading, error } = useQuery({
-    queryKey: ['transactions', profile?.household_id, filters],
+    queryKey: ['transactions', profile?.household_id, filters, isChild],
     queryFn: async () => {
       if (!profile?.household_id) return [];
       
@@ -138,7 +140,20 @@ export function useTransactions(filters: TransactionFilters) {
       const { data, error } = await query;
       
       if (error) throw error;
-      return data as Transaction[];
+      
+      let result = data as Transaction[];
+      
+      // If user is a child, filter transactions to only show those from payment methods they can view
+      if (isChild && user?.id) {
+        result = result.filter(t => {
+          // If no payment method, still show (e.g. older transactions)
+          if (!t.payment_method_type || !t.payment_method_id) return true;
+          // Check if child can view this payment method
+          return canViewPaymentMethod(t.payment_method_type, t.payment_method_id);
+        });
+      }
+      
+      return result;
     },
     enabled: !!profile?.household_id
   });

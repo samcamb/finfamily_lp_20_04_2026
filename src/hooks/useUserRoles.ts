@@ -44,31 +44,33 @@ export function useUserRoles() {
     enabled: !!profile?.household_id
   });
 
-  // Update user role
+  // Update user role using upsert
   const updateRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: AppRole }) => {
-      // Check if role exists
-      const { data: existingRole } = await supabase
+      // Use upsert to handle both insert and update in one operation
+      const { error } = await supabase
         .from('user_roles')
-        .select('id')
-        .eq('user_id', userId)
-        .maybeSingle();
+        .upsert(
+          { user_id: userId, role },
+          { onConflict: 'user_id,role', ignoreDuplicates: false }
+        );
       
-      if (existingRole) {
-        // Update existing role
-        const { error } = await supabase
+      // If we get a conflict, we need to delete old role and insert new
+      if (error?.code === '23505') {
+        // Delete existing roles for this user first
+        await supabase
           .from('user_roles')
-          .update({ role })
-          .eq('id', existingRole.id);
+          .delete()
+          .eq('user_id', userId);
         
-        if (error) throw error;
-      } else {
-        // Insert new role
-        const { error } = await supabase
+        // Then insert the new role
+        const { error: insertError } = await supabase
           .from('user_roles')
           .insert({ user_id: userId, role });
         
-        if (error) throw error;
+        if (insertError) throw insertError;
+      } else if (error) {
+        throw error;
       }
     },
     onSuccess: () => {

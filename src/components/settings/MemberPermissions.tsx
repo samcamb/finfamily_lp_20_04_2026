@@ -11,12 +11,12 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
-import { Loader2, Shield, Building2, CreditCard, Wallet, Eye, HandCoins, Crown, User, Users, Baby } from 'lucide-react';
+import { Loader2, Shield, Building2, CreditCard, Wallet as WalletIcon, Eye, HandCoins, Crown, User, Users, Baby } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMembers, Member } from '@/hooks/useMembers';
 import { useUserRoles } from '@/hooks/useUserRoles';
 import { usePermissions, Permission } from '@/hooks/usePermissions';
-import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { useAllPaymentMethods, Wallet } from '@/hooks/usePaymentMethods';
 import { toast } from 'sonner';
 import { Database } from '@/integrations/supabase/types';
 
@@ -33,7 +33,7 @@ const roleLabels: Record<AppRole, { label: string; icon: typeof Crown }> = {
 const paymentMethodIcons = {
   bank_account: Building2,
   credit_card: CreditCard,
-  wallet: Wallet
+  wallet: WalletIcon
 };
 
 export function MemberPermissions() {
@@ -251,56 +251,100 @@ export function MemberPermissions() {
                   </div>
                   
                   <div className="grid gap-2">
-                    {paymentMethods.map((method) => {
-                      const Icon = paymentMethodIcons[method.type];
-                      const perm = getPermission(child.id, method.type, method.data.id);
-                      const canView = perm?.can_view ?? false;
-                      const canTransact = perm?.can_transact ?? false;
-                      
-                      return (
+                    {paymentMethods
+                      // Filter out wallets that belong to this child (they already have automatic access)
+                      .filter(method => {
+                        if (method.type === 'wallet') {
+                          const wallet = method.data as Wallet;
+                          return wallet.owner_id !== child.id;
+                        }
+                        return true;
+                      })
+                      .map((method) => {
+                        const Icon = paymentMethodIcons[method.type];
+                        const perm = getPermission(child.id, method.type, method.data.id);
+                        const canView = perm?.can_view ?? false;
+                        const canTransact = perm?.can_transact ?? false;
+                        
+                        // Check if wallet belongs to another child
+                        const isOtherChildWallet = method.type === 'wallet' && 
+                          (method.data as Wallet).owner_id && 
+                          (method.data as Wallet).owner_id !== child.id;
+                        
+                        const walletOwner = method.type === 'wallet' && (method.data as Wallet).owner_id
+                          ? members.find(m => m.id === (method.data as Wallet).owner_id)
+                          : null;
+                        
+                        return (
+                          <div 
+                            key={`${method.type}-${method.data.id}`}
+                            className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background">
+                                <Icon className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                              <div>
+                                <p className="text-sm font-medium">{method.data.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {method.type === 'bank_account' && 'Conta Bancária'}
+                                  {method.type === 'credit_card' && 'Cartão de Crédito'}
+                                  {method.type === 'wallet' && (
+                                    walletOwner 
+                                      ? `Carteira de ${walletOwner.first_name}` 
+                                      : 'Carteira Compartilhada'
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                            
+                            <div className="flex items-center gap-4">
+                              <div className="flex items-center gap-2">
+                                <Eye className="h-4 w-4 text-muted-foreground" />
+                                <Switch
+                                  checked={canView}
+                                  onCheckedChange={() => handleTogglePermission(
+                                    child.id, method.type, method.data.id, 'view', canView
+                                  )}
+                                  disabled={isUpdating}
+                                />
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <HandCoins className="h-4 w-4 text-muted-foreground" />
+                                <Switch
+                                  checked={canTransact}
+                                  onCheckedChange={() => handleTogglePermission(
+                                    child.id, method.type, method.data.id, 'transact', canTransact
+                                  )}
+                                  disabled={isUpdating || !canView}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                    })}
+                    
+                    {/* Show wallets that belong to this child */}
+                    {paymentMethods
+                      .filter(m => m.type === 'wallet' && (m.data as Wallet).owner_id === child.id)
+                      .map(method => (
                         <div 
-                          key={`${method.type}-${method.data.id}`}
-                          className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
+                          key={`owned-${method.data.id}`}
+                          className="flex items-center justify-between p-3 rounded-lg bg-primary/5 border border-primary/20"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background">
-                              <Icon className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                              <WalletIcon className="h-4 w-4 text-primary" />
                             </div>
                             <div>
                               <p className="text-sm font-medium">{method.data.name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {method.type === 'bank_account' && 'Conta Bancária'}
-                                {method.type === 'credit_card' && 'Cartão de Crédito'}
-                                {method.type === 'wallet' && 'Carteira'}
-                              </p>
+                              <p className="text-xs text-primary">Carteira própria (acesso automático)</p>
                             </div>
                           </div>
-                          
-                          <div className="flex items-center gap-4">
-                            <div className="flex items-center gap-2">
-                              <Eye className="h-4 w-4 text-muted-foreground" />
-                              <Switch
-                                checked={canView}
-                                onCheckedChange={() => handleTogglePermission(
-                                  child.id, method.type, method.data.id, 'view', canView
-                                )}
-                                disabled={isUpdating}
-                              />
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <HandCoins className="h-4 w-4 text-muted-foreground" />
-                              <Switch
-                                checked={canTransact}
-                                onCheckedChange={() => handleTogglePermission(
-                                  child.id, method.type, method.data.id, 'transact', canTransact
-                                )}
-                                disabled={isUpdating || !canView}
-                              />
-                            </div>
-                          </div>
+                          <Badge variant="secondary">Dono</Badge>
                         </div>
-                      );
-                    })}
+                      ))
+                    }
                   </div>
                 </div>
               ))}

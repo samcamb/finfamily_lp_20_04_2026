@@ -157,16 +157,22 @@ export function usePermissions() {
   });
 
   // Helper function to check if current user can view a payment method
-  const canViewPaymentMethod = (type: PaymentMethodType, id: string): boolean => {
+  // For wallets, also consider owner_id (children automatically see their own wallets)
+  const canViewPaymentMethod = (type: PaymentMethodType, id: string, ownerId?: string | null): boolean => {
     if (isParentOrAdmin) return true;
+    // If this is a wallet owned by the current user, they can view it
+    if (type === 'wallet' && ownerId && user?.id && ownerId === user.id) return true;
     return permissions.some(
       p => p.payment_method_type === type && p.payment_method_id === id && p.can_view
     );
   };
 
   // Helper function to check if current user can transact on a payment method
-  const canTransactPaymentMethod = (type: PaymentMethodType, id: string): boolean => {
+  // For wallets, also consider owner_id (children can transact on their own wallets)
+  const canTransactPaymentMethod = (type: PaymentMethodType, id: string, ownerId?: string | null): boolean => {
     if (isParentOrAdmin) return true;
+    // If this is a wallet owned by the current user, they can transact on it
+    if (type === 'wallet' && ownerId && user?.id && ownerId === user.id) return true;
     return permissions.some(
       p => p.payment_method_type === type && p.payment_method_id === id && p.can_transact
     );
