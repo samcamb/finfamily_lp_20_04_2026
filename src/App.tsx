@@ -11,6 +11,7 @@ import Settings from "./pages/Settings";
 import Transactions from "./pages/Transactions";
 import Goals from "./pages/Goals";
 import Forecast from "./pages/Forecast";
+import Invoices from "./pages/Invoices";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -30,6 +31,7 @@ const App = () => (
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/goals" element={<Goals />} />
             <Route path="/forecast" element={<Forecast />} />
+            <Route path="/invoices" element={<Invoices />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

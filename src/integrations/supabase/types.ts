@@ -369,6 +369,12 @@ export type Database = {
           description: string | null
           household_id: string
           id: string
+          installment_group_id: string | null
+          installment_number: number | null
+          installment_total: number | null
+          is_paid: boolean | null
+          is_transfer: boolean | null
+          linked_transfer_id: string | null
           payment_method_id: string | null
           payment_method_type:
             | Database["public"]["Enums"]["payment_method_type"]
@@ -385,6 +391,12 @@ export type Database = {
           description?: string | null
           household_id: string
           id?: string
+          installment_group_id?: string | null
+          installment_number?: number | null
+          installment_total?: number | null
+          is_paid?: boolean | null
+          is_transfer?: boolean | null
+          linked_transfer_id?: string | null
           payment_method_id?: string | null
           payment_method_type?:
             | Database["public"]["Enums"]["payment_method_type"]
@@ -401,6 +413,12 @@ export type Database = {
           description?: string | null
           household_id?: string
           id?: string
+          installment_group_id?: string | null
+          installment_number?: number | null
+          installment_total?: number | null
+          is_paid?: boolean | null
+          is_transfer?: boolean | null
+          linked_transfer_id?: string | null
           payment_method_id?: string | null
           payment_method_type?:
             | Database["public"]["Enums"]["payment_method_type"]

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,11 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Transaction } from '@/hooks/useTransactions';
 import { Category } from '@/hooks/useCategories';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { format } from 'date-fns';
-import { Building2, CreditCard, Wallet } from 'lucide-react';
+import { Building2, CreditCard, Wallet, Link } from 'lucide-react';
 
 const transactionSchema = z.object({
   amount: z.coerce.number().positive('O valor deve ser positivo'),
@@ -20,18 +21,23 @@ const transactionSchema = z.object({
   date: z.string().min(1, 'Data é obrigatória'),
   category_id: z.string().optional(),
   payment_method_id: z.string().optional(),
+  is_paid: z.boolean().default(true),
+  receipt_url: z.string().url().optional().or(z.literal('')),
+  installment_total: z.coerce.number().min(1).max(48).optional(),
 });
 
-type TransactionFormData = {
+type TransactionFormData = z.infer<typeof transactionSchema>;
+
+interface SubmitData {
   amount: number;
   description?: string;
   date: string;
   category_id?: string;
   payment_method_id?: string;
-};
-
-interface SubmitData extends TransactionFormData {
   payment_method_type?: 'bank_account' | 'credit_card' | 'wallet';
+  is_paid?: boolean;
+  receipt_url?: string;
+  installment_total?: number;
 }
 
 interface TransactionDialogProps {
@@ -52,6 +58,7 @@ export function TransactionDialog({
   isSubmitting,
 }: TransactionDialogProps) {
   const { accounts, cards, wallets } = useAllPaymentMethods();
+  const [enableInstallments, setEnableInstallments] = useState(false);
   
   const form = useForm<TransactionFormData>({
     resolver: zodResolver(transactionSchema),
@@ -61,8 +68,14 @@ export function TransactionDialog({
       date: format(new Date(), 'yyyy-MM-dd'),
       category_id: '',
       payment_method_id: '',
+      is_paid: true,
+      receipt_url: '',
+      installment_total: 2,
     },
   });
+
+  const selectedPaymentMethodId = form.watch('payment_method_id');
+  const isCreditCard = cards.some(c => c.id === selectedPaymentMethodId);
 
   useEffect(() => {
     if (transaction) {
@@ -72,7 +85,11 @@ export function TransactionDialog({
         date: transaction.date,
         category_id: transaction.category_id || '',
         payment_method_id: transaction.payment_method_id || '',
+        is_paid: transaction.is_paid,
+        receipt_url: transaction.receipt_url || '',
+        installment_total: transaction.installment_total || 2,
       });
+      setEnableInstallments(!!transaction.installment_total && transaction.installment_total > 1);
     } else {
       form.reset({
         amount: 0,
@@ -80,7 +97,11 @@ export function TransactionDialog({
         date: format(new Date(), 'yyyy-MM-dd'),
         category_id: '',
         payment_method_id: '',
+        is_paid: true,
+        receipt_url: '',
+        installment_total: 2,
       });
+      setEnableInstallments(false);
     }
   }, [transaction, form]);
 
@@ -98,10 +119,15 @@ export function TransactionDialog({
     }
     
     await onSubmit({
-      ...data,
+      amount: data.amount,
+      description: data.description || undefined,
+      date: data.date,
       category_id: data.category_id || undefined,
       payment_method_id: data.payment_method_id || undefined,
       payment_method_type: paymentMethodType,
+      is_paid: data.is_paid,
+      receipt_url: data.receipt_url || undefined,
+      installment_total: enableInstallments && isCreditCard ? data.installment_total : undefined,
     });
   };
 
@@ -123,7 +149,7 @@ export function TransactionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{transaction ? 'Editar Transação' : 'Nova Transação'}</DialogTitle>
         </DialogHeader>
@@ -267,6 +293,44 @@ export function TransactionDialog({
               )}
             />
 
+            {/* Installment toggle - only for credit cards */}
+            {isCreditCard && !transaction && (
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <FormLabel className="text-base">Parcelar</FormLabel>
+                  <p className="text-sm text-muted-foreground">Dividir em várias parcelas</p>
+                </div>
+                <Switch
+                  checked={enableInstallments}
+                  onCheckedChange={setEnableInstallments}
+                />
+              </div>
+            )}
+
+            {enableInstallments && isCreditCard && !transaction && (
+              <FormField
+                control={form.control}
+                name="installment_total"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Número de Parcelas</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min="2"
+                        max="48"
+                        {...field}
+                      />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      {field.value}x de R$ {(form.watch('amount') / (field.value || 1)).toFixed(2)}
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="date"
@@ -291,6 +355,48 @@ export function TransactionDialog({
                     <Textarea
                       placeholder="Ex: Compras no supermercado"
                       className="resize-none"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Paid status toggle */}
+            <FormField
+              control={form.control}
+              name="is_paid"
+              render={({ field }) => (
+                <div className="flex items-center justify-between rounded-lg border p-3">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">Status</FormLabel>
+                    <p className="text-sm text-muted-foreground">
+                      {field.value ? 'Pago' : 'Pendente'}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </div>
+              )}
+            />
+
+            {/* Receipt URL input */}
+            <FormField
+              control={form.control}
+              name="receipt_url"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <Link className="h-4 w-4" />
+                    Link do Comprovante (opcional)
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      type="url"
+                      placeholder="https://t.me/..."
                       {...field}
                     />
                   </FormControl>
