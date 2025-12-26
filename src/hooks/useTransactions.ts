@@ -25,6 +25,13 @@ export interface Transaction {
   payment_method_type: 'bank_account' | 'credit_card' | 'wallet' | null;
   created_at: string;
   updated_at: string;
+  // New fields
+  installment_number: number | null;
+  installment_total: number | null;
+  installment_group_id: string | null;
+  is_paid: boolean;
+  is_transfer: boolean;
+  linked_transfer_id: string | null;
   category?: {
     id: string;
     name: string;
@@ -137,17 +144,53 @@ export function useTransactions(filters: TransactionFilters) {
       receipt_url?: string;
       payment_method_id?: string;
       payment_method_type?: 'bank_account' | 'credit_card' | 'wallet';
+      is_paid?: boolean;
+      installment_total?: number;
     }) => {
       if (!profile?.household_id || !profile?.id) {
         throw new Error('User not associated with a household');
       }
 
+      const { installment_total, ...baseTransaction } = transaction;
+
+      // If installments are requested
+      if (installment_total && installment_total > 1) {
+        const installmentGroupId = crypto.randomUUID();
+        const transactions = [];
+        const baseDate = new Date(transaction.date);
+
+        for (let i = 0; i < installment_total; i++) {
+          const installmentDate = new Date(baseDate);
+          installmentDate.setMonth(installmentDate.getMonth() + i);
+          
+          transactions.push({
+            ...baseTransaction,
+            household_id: profile.household_id,
+            created_by_profile_id: profile.id,
+            installment_number: i + 1,
+            installment_total,
+            installment_group_id: installmentGroupId,
+            date: installmentDate.toISOString().split('T')[0],
+            is_paid: i === 0 ? (transaction.is_paid ?? true) : false,
+          });
+        }
+
+        const { data, error } = await supabase
+          .from('transactions')
+          .insert(transactions)
+          .select();
+        
+        if (error) throw error;
+        return data[0];
+      }
+
       const { data, error } = await supabase
         .from('transactions')
         .insert({
-          ...transaction,
+          ...baseTransaction,
           household_id: profile.household_id,
-          created_by_profile_id: profile.id
+          created_by_profile_id: profile.id,
+          is_paid: transaction.is_paid ?? true,
         })
         .select()
         .single();

@@ -7,12 +7,10 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
-  // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
-  // Only accept POST requests
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
@@ -47,7 +45,6 @@ serve(async (req) => {
       });
     }
   } catch (error) {
-    // --- CORREÇÃO AQUI ---
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
     return new Response(JSON.stringify({ error: "Internal server error", details: errorMessage }), {
       status: 500,
@@ -56,7 +53,6 @@ serve(async (req) => {
   }
 });
 
-// --- HANDLE GET USER ---
 async function handleGetUser(supabase: any, body: any) {
   const { telegramChatId } = body;
   if (!telegramChatId)
@@ -83,9 +79,20 @@ async function handleGetUser(supabase: any, body: any) {
   );
 }
 
-// --- HANDLE CREATE TRANSACTION (MODO RESTRITO - SEM CRIAR CONTAS NOVAS) ---
 async function handleCreateTransaction(supabase: any, body: any) {
-  const { telegramChatId, amount, description, categoryName, accountName, type, date } = body;
+  const { 
+    telegramChatId, 
+    amount, 
+    description, 
+    categoryName, 
+    accountName, 
+    type, 
+    date,
+    // New fields
+    is_paid,
+    receipt_url,
+    installment_total
+  } = body;
 
   if (!telegramChatId || amount === undefined || !type) {
     return new Response(JSON.stringify({ error: "Missing required fields" }), {
@@ -94,7 +101,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     });
   }
 
-  // 1. Identificar Usuário e Household
+  // 1. Identify User and Household
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, household_id, first_name")
@@ -109,7 +116,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const { id: userId, household_id: householdId, first_name: firstNameRaw } = profile;
   const firstName = firstNameRaw || "Membro";
 
-  // 2. Resolver Categoria (Busca ou Cria)
+  // 2. Resolve Category
   let categoryId = null;
   const targetCategory = categoryName || "Outros";
 
@@ -132,13 +139,12 @@ async function handleCreateTransaction(supabase: any, body: any) {
     if (newCat) categoryId = newCat.id;
   }
 
-  // 3. Resolver Conta (MODO RESTRITO)
+  // 3. Resolve Account
   let paymentMethodId = null;
   let paymentMethodType = null;
   let finalAccountName = null;
   const targetAccount = accountName || "Carteira";
 
-  // Função auxiliar de busca
   const findAccount = async (table: string, searchName: string) => {
     const { data } = await supabase
       .from(table)
@@ -147,42 +153,24 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .ilike("name", `%${searchName}%`);
 
     if (!data || data.length === 0) return null;
-
-    // Desempate pelo nome do usuário
     const ownerMatch = data.find((acc: any) => acc.name.toLowerCase().includes(firstName.toLowerCase()));
     return ownerMatch ? ownerMatch : data[0];
   };
 
-  // A. Tenta achar a conta específica
   if (!paymentMethodId) {
     const acc = await findAccount("credit_cards", targetAccount);
-    if (acc) {
-      paymentMethodId = acc.id;
-      paymentMethodType = "credit_card";
-      finalAccountName = acc.name;
-    }
+    if (acc) { paymentMethodId = acc.id; paymentMethodType = "credit_card"; finalAccountName = acc.name; }
   }
   if (!paymentMethodId) {
     const acc = await findAccount("bank_accounts", targetAccount);
-    if (acc) {
-      paymentMethodId = acc.id;
-      paymentMethodType = "bank_account";
-      finalAccountName = acc.name;
-    }
+    if (acc) { paymentMethodId = acc.id; paymentMethodType = "bank_account"; finalAccountName = acc.name; }
   }
   if (!paymentMethodId) {
     const acc = await findAccount("wallets", targetAccount);
-    if (acc) {
-      paymentMethodId = acc.id;
-      paymentMethodType = "wallet";
-      finalAccountName = acc.name;
-    }
+    if (acc) { paymentMethodId = acc.id; paymentMethodType = "wallet"; finalAccountName = acc.name; }
   }
 
-  // B. FALLBACK (Se não achou nada, joga na CARTEIRA padrão)
   if (!paymentMethodId) {
-    console.log(`Conta '${targetAccount}' não encontrada. Usando Carteira padrão.`);
-
     const { data: defaultWallet } = await supabase
       .from("wallets")
       .select("id, name")
@@ -195,23 +183,74 @@ async function handleCreateTransaction(supabase: any, body: any) {
       paymentMethodType = "wallet";
       finalAccountName = defaultWallet.name;
     } else {
-      // ÚLTIMO RECURSO: Cria carteira se não existir nenhuma
       const { data: newWa } = await supabase
         .from("wallets")
         .insert({ name: "Carteira Principal", balance: 0, household_id: householdId })
         .select("id, name")
         .single();
-      if (newWa) {
-        paymentMethodId = newWa.id;
-        paymentMethodType = "wallet";
-        finalAccountName = newWa.name;
-      }
+      if (newWa) { paymentMethodId = newWa.id; paymentMethodType = "wallet"; finalAccountName = newWa.name; }
     }
   }
 
-  // 4. Inserir Transação
+  // 4. Insert Transaction(s)
   const transactionDate = date ? new Date(date).toISOString() : new Date().toISOString();
+  const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
+  // Handle installments
+  if (parsedInstallments && parsedInstallments > 1 && paymentMethodType === "credit_card") {
+    const installmentGroupId = crypto.randomUUID();
+    const transactions = [];
+    const baseDate = new Date(transactionDate);
+
+    for (let i = 0; i < parsedInstallments; i++) {
+      const installmentDate = new Date(baseDate);
+      installmentDate.setMonth(installmentDate.getMonth() + i);
+      
+      transactions.push({
+        amount: Math.abs(Number(amount)),
+        description: description || null,
+        date: installmentDate.toISOString().split('T')[0],
+        category_id: categoryId,
+        household_id: householdId,
+        created_by_profile_id: userId,
+        payment_method_id: paymentMethodId,
+        payment_method_type: paymentMethodType,
+        installment_number: i + 1,
+        installment_total: parsedInstallments,
+        installment_group_id: installmentGroupId,
+        is_paid: i === 0 ? (is_paid !== false) : false,
+        receipt_url: receipt_url || null,
+      });
+    }
+
+    const { data: createdTransactions, error } = await supabase
+      .from("transactions")
+      .insert(transactions)
+      .select("id");
+
+    if (error)
+      return new Response(JSON.stringify({ error: error.message }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        transactionIds: createdTransactions.map((t: any) => t.id),
+        installments: parsedInstallments,
+        user: firstName,
+        date: transactionDate.split("T")[0],
+        amount: Math.abs(Number(amount)),
+        type,
+        category: { name: targetCategory },
+        account: { name: finalAccountName, type: paymentMethodType },
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  // Single transaction
   const { data: transaction, error } = await supabase
     .from("transactions")
     .insert({
@@ -223,6 +262,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
       created_by_profile_id: userId,
       payment_method_id: paymentMethodId,
       payment_method_type: paymentMethodType,
+      is_paid: is_paid !== false,
+      receipt_url: receipt_url || null,
     })
     .select("id")
     .single();
@@ -241,8 +282,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
       date: transactionDate.split("T")[0],
       amount: Math.abs(Number(amount)),
       type,
-      category: { name: targetCategory, wasCreated: false },
-      account: { name: finalAccountName, type: paymentMethodType, wasCreated: false },
+      category: { name: targetCategory },
+      account: { name: finalAccountName, type: paymentMethodType },
+      is_paid: is_paid !== false,
     }),
     { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
   );

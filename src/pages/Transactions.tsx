@@ -6,14 +6,16 @@ import { useMembers } from '@/hooks/useMembers';
 import { TransactionFilters } from '@/components/transactions/TransactionFilters';
 import { TransactionList } from '@/components/transactions/TransactionList';
 import { TransactionDialog } from '@/components/transactions/TransactionDialog';
+import { TransferDialog } from '@/components/transactions/TransferDialog';
 import { Button } from '@/components/ui/button';
-import { Plus } from 'lucide-react';
+import { Plus, ArrowRightLeft } from 'lucide-react';
 
 export default function Transactions() {
   const [period, setPeriod] = useState<PeriodFilter>('this-month');
   const [memberId, setMemberId] = useState<string>('');
   const [categoryId, setCategoryId] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   const { transactions, isLoading, summary, createTransaction, updateTransaction, deleteTransaction } = useTransactions({
@@ -47,10 +49,16 @@ export default function Transactions() {
             <h1 className="text-2xl font-bold">Transações</h1>
             <p className="text-muted-foreground">Gerencie suas receitas e despesas</p>
           </div>
-          <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Nova Transação
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setTransferDialogOpen(true)}>
+              <ArrowRightLeft className="h-4 w-4 mr-2" />
+              Transferir
+            </Button>
+            <Button onClick={() => setDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Nova Transação
+            </Button>
+          </div>
         </div>
 
         {/* Summary Cards */}
@@ -106,6 +114,12 @@ export default function Transactions() {
             handleCloseDialog();
           }}
           isSubmitting={createTransaction.isPending || updateTransaction.isPending}
+        />
+
+        {/* Transfer Dialog */}
+        <TransferDialog
+          open={transferDialogOpen}
+          onOpenChange={setTransferDialogOpen}
         />
       </div>
     </AppLayout>

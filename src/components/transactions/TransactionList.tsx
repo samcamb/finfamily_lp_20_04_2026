@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet, FileText, Clock, CheckCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useState } from 'react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface TransactionListProps {
   transactions: Transaction[];
@@ -83,124 +84,162 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
   }
 
   return (
-    <>
-      <div className="rounded-xl border bg-card overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Descrição</TableHead>
-              <TableHead className="hidden sm:table-cell">Categoria</TableHead>
-              <TableHead className="hidden lg:table-cell">Conta</TableHead>
-              <TableHead className="hidden md:table-cell">Membro</TableHead>
-              <TableHead className="hidden sm:table-cell">Data</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead className="w-10"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {transactions.map((transaction) => (
-              <TableRow key={transaction.id}>
-                <TableCell>
-                  <div>
-                    <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
-                    <p className="text-sm text-muted-foreground sm:hidden">
-                      {transaction.category?.name} • {new Date(transaction.date).toLocaleDateString('pt-BR')}
-                    </p>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">
-                  {transaction.category ? (
-                    <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'}>
-                      {transaction.category.name}
-                    </Badge>
-                  ) : (
-                    <span className="text-muted-foreground">-</span>
-                  )}
-                </TableCell>
-                <TableCell className="hidden lg:table-cell">
-                  {(() => {
-                    const paymentMethodName = getPaymentMethodName(transaction);
-                    return paymentMethodName ? (
-                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        {getPaymentMethodIcon(transaction.payment_method_type)}
-                        <span>{paymentMethodName}</span>
+    <TooltipProvider>
+      <>
+        <div className="rounded-xl border bg-card overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Descrição</TableHead>
+                <TableHead className="hidden sm:table-cell">Categoria</TableHead>
+                <TableHead className="hidden lg:table-cell">Conta</TableHead>
+                <TableHead className="hidden md:table-cell">Membro</TableHead>
+                <TableHead className="hidden sm:table-cell">Data</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead className="w-10"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {transactions.map((transaction) => (
+                <TableRow key={transaction.id} className={!transaction.is_paid ? 'bg-warning/5' : ''}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
+                          {/* Installment badge */}
+                          {transaction.installment_total && transaction.installment_total > 1 && (
+                            <Badge variant="outline" className="text-xs font-normal">
+                              {transaction.installment_number}/{transaction.installment_total}
+                            </Badge>
+                          )}
+                          {/* Paid/Pending status */}
+                          {!transaction.is_paid ? (
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <Clock className="h-4 w-4 text-warning" />
+                              </TooltipTrigger>
+                              <TooltipContent>Pendente</TooltipContent>
+                            </Tooltip>
+                          ) : null}
+                          {/* Receipt link */}
+                          {transaction.receipt_url && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <a 
+                                  href={transaction.receipt_url} 
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  className="text-primary hover:text-primary/80"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <FileText className="h-4 w-4" />
+                                </a>
+                              </TooltipTrigger>
+                              <TooltipContent>Ver Comprovante</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                        <p className="text-sm text-muted-foreground sm:hidden">
+                          {transaction.category?.name} • {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                        </p>
                       </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    {transaction.category ? (
+                      <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'}>
+                        {transaction.category.name}
+                      </Badge>
                     ) : (
                       <span className="text-muted-foreground">-</span>
-                    );
-                  })()}
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  <div className="flex items-center gap-2">
-                    <Avatar className="h-6 w-6">
-                      <AvatarImage src={transaction.profile?.avatar_url || undefined} />
-                      <AvatarFallback className="text-xs">
-                        {transaction.profile?.first_name?.[0]?.toUpperCase() || '?'}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="text-sm">{transaction.profile?.first_name || 'Desconhecido'}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell text-muted-foreground">
-                  {new Date(transaction.date).toLocaleDateString('pt-BR')}
-                </TableCell>
-                <TableCell className="text-right">
-                  <span className={`font-semibold ${transaction.category?.type === 'income' ? 'text-success' : 'text-destructive'}`}>
-                    {transaction.category?.type === 'income' ? '+' : '-'} R$ {Number(transaction.amount).toFixed(2)}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onEdit(transaction)}>
-                        <Pencil className="h-4 w-4 mr-2" />
-                        Editar
-                      </DropdownMenuItem>
-                      <DropdownMenuItem 
-                        onClick={() => setDeleteId(transaction.id)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Excluir
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    {(() => {
+                      const paymentMethodName = getPaymentMethodName(transaction);
+                      return paymentMethodName ? (
+                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          {getPaymentMethodIcon(transaction.payment_method_type)}
+                          <span>{paymentMethodName}</span>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      );
+                    })()}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-6 w-6">
+                        <AvatarImage src={transaction.profile?.avatar_url || undefined} />
+                        <AvatarFallback className="text-xs">
+                          {transaction.profile?.first_name?.[0]?.toUpperCase() || '?'}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm">{transaction.profile?.first_name || 'Desconhecido'}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell text-muted-foreground">
+                    {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <span className={`font-semibold ${transaction.category?.type === 'income' ? 'text-success' : 'text-destructive'}`}>
+                      {transaction.category?.type === 'income' ? '+' : '-'} R$ {Number(transaction.amount).toFixed(2)}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onEdit(transaction)}>
+                          <Pencil className="h-4 w-4 mr-2" />
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem 
+                          onClick={() => setDeleteId(transaction.id)}
+                          className="text-destructive focus:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Excluir
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
 
-      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir transação?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta ação não pode ser desfeita. A transação será permanentemente removida.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (deleteId) {
-                  onDelete(deleteId);
-                  setDeleteId(null);
-                }
-              }}
-              className="bg-destructive hover:bg-destructive/90"
-            >
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+        <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir transação?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Esta ação não pode ser desfeita. A transação será permanentemente removida.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  if (deleteId) {
+                    onDelete(deleteId);
+                    setDeleteId(null);
+                  }
+                }}
+                className="bg-destructive hover:bg-destructive/90"
+              >
+                Excluir
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </>
+    </TooltipProvider>
   );
 }
