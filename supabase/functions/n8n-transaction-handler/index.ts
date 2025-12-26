@@ -50,7 +50,6 @@ async function findAccount(supabase: any, householdId: string, searchName: strin
       .ilike("name", `%${searchName}%`);
 
     if (data && data.length > 0) {
-      // Tenta achar a conta do usuário específico, senão pega a primeira que achar
       const ownerMatch = data.find((acc: any) => acc.name.toLowerCase().includes(firstName.toLowerCase()));
       return {
         id: ownerMatch ? ownerMatch.id : data[0].id,
@@ -76,7 +75,7 @@ async function resolveCategory(supabase: any, householdId: string, type: string,
 
   const { data: newCat } = await supabase
     .from("categories")
-    .insert({ name: name, type, household_id: householdId, icon: "arrow-right-left" }) // Ícone padrão de troca
+    .insert({ name: name, type, household_id: householdId, icon: "arrow-right-left" })
     .select("id")
     .single();
 
@@ -113,7 +112,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     is_paid,
     receipt_url,
     installment_total,
-    toAccountName, // NOVO CAMPO: Para transferências
+    toAccountName,
   } = body;
 
   if (!telegramChatId || amount === undefined || !type) {
@@ -136,7 +135,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
   // 🔄 MODO TRANSFERÊNCIA
   // =================================================================================
   if (type === "transfer" && toAccountName) {
-    // 1. Achar contas de Origem e Destino
     const fromAcc = await findAccount(supabase, householdId, accountName, userId, firstName);
     const toAcc = await findAccount(supabase, householdId, toAccountName, userId, firstName);
 
@@ -147,14 +145,11 @@ async function handleCreateTransaction(supabase: any, body: any) {
       );
     }
 
-    // 2. Resolver Categorias "Transferência" (Uma Expense e uma Income)
     const catExpenseId = await resolveCategory(supabase, householdId, "expense", "Transferência");
     const catIncomeId = await resolveCategory(supabase, householdId, "income", "Transferência");
 
-    // 3. Criar ID de Vínculo
     const linkedTransferId = crypto.randomUUID();
 
-    // 4. Inserir as duas pernas
     const { error } = await supabase.from("transactions").insert([
       {
         // Saída
@@ -166,7 +161,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         created_by_profile_id: userId,
         payment_method_id: fromAcc.id,
         payment_method_type: fromAcc.type,
-        is_paid: true, // Transferência é sempre executada na hora
+        is_paid: true,
         is_transfer: true,
         linked_transfer_id: linkedTransferId,
       },
@@ -199,10 +194,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
   }
 
   // =================================================================================
-  // 📝 MODO TRANSAÇÃO NORMAL (COM PARCELAMENTO)
+  // 📝 MODO TRANSAÇÃO NORMAL
   // =================================================================================
 
-  // 2. Resolver Categoria e Conta (Normal)
   const categoryId = await resolveCategory(supabase, householdId, type, categoryName || "Outros");
 
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
@@ -218,7 +212,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
     if (defaultWallet) {
       account = { id: defaultWallet.id, name: defaultWallet.name, type: "wallet" };
     } else {
-      // Cria carteira padrão
       const { data: newWa } = await supabase
         .from("wallets")
         .insert({ name: "Carteira Principal", balance: 0, household_id: householdId })
@@ -226,6 +219,15 @@ async function handleCreateTransaction(supabase: any, body: any) {
         .single();
       if (newWa) account = { id: newWa.id, name: newWa.name, type: "wallet" };
     }
+  }
+
+  // 🛡️ CORREÇÃO DO ERRO TS18047: TRAVA DE SEGURANÇA
+  // Se mesmo após o fallback o 'account' for null, paramos aqui.
+  if (!account) {
+    return new Response(JSON.stringify({ error: "Falha crítica: Nenhuma conta encontrada ou criada." }), {
+      status: 500,
+      headers: corsHeaders,
+    });
   }
 
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
