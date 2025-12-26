@@ -6,10 +6,13 @@ import { HouseholdSettings } from '@/components/settings/HouseholdSettings';
 import { CategoriesSettings } from '@/components/settings/CategoriesSettings';
 import { AccountsSettings } from '@/components/settings/AccountsSettings';
 import { NotificationsSettings } from '@/components/settings/NotificationsSettings';
-import { User, Home, Tags, Bell, CreditCard } from 'lucide-react';
+import { MemberPermissions } from '@/components/settings/MemberPermissions';
+import { User, Home, Tags, Bell, CreditCard, Shield } from 'lucide-react';
+import { usePermissions } from '@/hooks/usePermissions';
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState('profile');
+  const { isParentOrAdmin } = usePermissions();
 
   return (
     <AppLayout>
@@ -20,15 +23,21 @@ export default function Settings() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 lg:grid-cols-5">
+          <TabsList className={`grid w-full ${isParentOrAdmin ? 'grid-cols-3 lg:grid-cols-6' : 'grid-cols-3 lg:grid-cols-5'}`}>
             <TabsTrigger value="profile" className="flex items-center gap-2">
               <User className="h-4 w-4" />
               <span className="hidden sm:inline">Perfil</span>
             </TabsTrigger>
             <TabsTrigger value="household" className="flex items-center gap-2">
               <Home className="h-4 w-4" />
-              <span className="hidden sm:inline">Household</span>
+              <span className="hidden sm:inline">Família</span>
             </TabsTrigger>
+            {isParentOrAdmin && (
+              <TabsTrigger value="permissions" className="flex items-center gap-2">
+                <Shield className="h-4 w-4" />
+                <span className="hidden sm:inline">Permissões</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger value="accounts" className="flex items-center gap-2">
               <CreditCard className="h-4 w-4" />
               <span className="hidden sm:inline">Contas</span>
@@ -49,6 +58,11 @@ export default function Settings() {
           <TabsContent value="household">
             <HouseholdSettings />
           </TabsContent>
+          {isParentOrAdmin && (
+            <TabsContent value="permissions">
+              <MemberPermissions />
+            </TabsContent>
+          )}
           <TabsContent value="accounts">
             <AccountsSettings />
           </TabsContent>

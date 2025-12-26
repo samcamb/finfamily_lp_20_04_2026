@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { Database } from '@/integrations/supabase/types';
+
+type AppRole = Database['public']['Enums']['app_role'];
 
 export interface Member {
   id: string;
   first_name: string | null;
   avatar_url: string | null;
   telegram_chat_id: string | null;
-  role?: 'admin' | 'member';
+  role?: AppRole;
 }
 
 export function useMembers() {
@@ -37,7 +40,7 @@ export function useMembers() {
         .select('user_id, role')
         .in('user_id', memberIds);
       
-      const rolesMap = new Map(roles?.map(r => [r.user_id, r.role]) || []);
+      const rolesMap = new Map(roles?.map(r => [r.user_id, r.role as AppRole]) || []);
       
       return data.map(m => ({
         ...m,
