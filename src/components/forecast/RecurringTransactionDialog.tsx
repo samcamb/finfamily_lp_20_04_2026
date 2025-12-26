@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, Building2, CreditCard, Wallet } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import { RecurringTransaction, CreateRecurringData, UpdateRecurringData } from '@/hooks/useRecurringTransactions';
 import { useCategories } from '@/hooks/useCategories';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 
 interface RecurringTransactionDialogProps {
   open: boolean;
@@ -45,6 +46,7 @@ export function RecurringTransactionDialog({
   defaultType = 'expense'
 }: RecurringTransactionDialogProps) {
   const { categories } = useCategories();
+  const { allMethods: paymentMethods } = useAllPaymentMethods();
   
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -52,6 +54,8 @@ export function RecurringTransactionDialog({
   const [frequency, setFrequency] = useState<'monthly' | 'weekly' | 'yearly'>('monthly');
   const [dayOfMonth, setDayOfMonth] = useState('1');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [paymentMethodType, setPaymentMethodType] = useState<string>('');
+  const [paymentMethodId, setPaymentMethodId] = useState<string>('');
   const [startDate, setStartDate] = useState<Date>(new Date());
   const [endDate, setEndDate] = useState<Date | undefined>();
 
@@ -65,6 +69,8 @@ export function RecurringTransactionDialog({
       setFrequency(transaction.frequency);
       setDayOfMonth(transaction.day_of_month.toString());
       setCategoryId(transaction.category_id || '');
+      setPaymentMethodType(transaction.payment_method_type || '');
+      setPaymentMethodId(transaction.payment_method_id || '');
       setStartDate(new Date(transaction.start_date));
       setEndDate(transaction.end_date ? new Date(transaction.end_date) : undefined);
     } else {
@@ -74,6 +80,8 @@ export function RecurringTransactionDialog({
       setFrequency('monthly');
       setDayOfMonth('1');
       setCategoryId('');
+      setPaymentMethodType('');
+      setPaymentMethodId('');
       setStartDate(new Date());
       setEndDate(undefined);
     }
@@ -89,6 +97,8 @@ export function RecurringTransactionDialog({
       frequency,
       day_of_month: parseInt(dayOfMonth),
       category_id: categoryId || null,
+      payment_method_type: paymentMethodType as 'bank_account' | 'credit_card' | 'wallet' | null || null,
+      payment_method_id: paymentMethodId || null,
       start_date: format(startDate, 'yyyy-MM-dd'),
       end_date: endDate ? format(endDate, 'yyyy-MM-dd') : null,
     };
@@ -101,6 +111,19 @@ export function RecurringTransactionDialog({
   };
 
   const filteredCategories = categories.filter(c => c.type === type);
+
+  const getPaymentMethodIcon = (methodType: string) => {
+    switch (methodType) {
+      case 'bank_account':
+        return <Building2 className="h-4 w-4 mr-2" />;
+      case 'credit_card':
+        return <CreditCard className="h-4 w-4 mr-2" />;
+      case 'wallet':
+        return <Wallet className="h-4 w-4 mr-2" />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -196,6 +219,37 @@ export function RecurringTransactionDialog({
                 {filteredCategories.map((cat) => (
                   <SelectItem key={cat.id} value={cat.id}>
                     {cat.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Conta/Cartão</Label>
+            <Select 
+              value={paymentMethodId ? `${paymentMethodType}:${paymentMethodId}` : ''} 
+              onValueChange={(value) => {
+                if (value) {
+                  const [methodType, methodId] = value.split(':');
+                  setPaymentMethodType(methodType);
+                  setPaymentMethodId(methodId);
+                } else {
+                  setPaymentMethodType('');
+                  setPaymentMethodId('');
+                }
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione uma conta (opcional)" />
+              </SelectTrigger>
+              <SelectContent>
+                {paymentMethods.map((method) => (
+                  <SelectItem key={method.data.id} value={`${method.type}:${method.data.id}`}>
+                    <div className="flex items-center">
+                      {getPaymentMethodIcon(method.type)}
+                      {method.data.name}
+                    </div>
                   </SelectItem>
                 ))}
               </SelectContent>

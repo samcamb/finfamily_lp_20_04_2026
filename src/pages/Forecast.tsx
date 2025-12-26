@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { TrendingUp, Plus, Trash2, Pencil, MoreHorizontal, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
+import { TrendingUp, Plus, Trash2, Pencil, MoreHorizontal, ArrowUpCircle, ArrowDownCircle, Calendar, Building2, CreditCard, Wallet } from 'lucide-react';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,6 +18,7 @@ import {
   UpdateRecurringData,
 } from '@/hooks/useRecurringTransactions';
 import { useFinancialGoals, calculateMonthlyEffort } from '@/hooks/useFinancialGoals';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { toast } from 'sonner';
 import {
   DropdownMenu,
@@ -46,6 +49,7 @@ export default function Forecast() {
     generateForecast 
   } = useRecurringTransactions();
   const { goals } = useFinancialGoals();
+  const { accounts, wallets } = useAllPaymentMethods();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -59,8 +63,13 @@ export default function Forecast() {
     }).format(value);
   };
 
-  // Generate forecast data
-  const forecastData = generateForecast(12);
+  // Calculate initial balance from accounts and wallets
+  const initialBalance = 
+    accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0) +
+    wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+
+  // Generate forecast data with initial balance
+  const forecastData = generateForecast(12, initialBalance);
 
   // Calculate totals
   const activeRecurring = recurring.filter(r => r.is_active);
@@ -359,6 +368,54 @@ export default function Forecast() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Future Single Transactions */}
+        {futureTransactions.length > 0 && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-primary" />
+                Transações Futuras Pontuais
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {futureTransactions.map((t) => {
+                  const isIncome = t.category?.type === 'income';
+                  return (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="text-center min-w-[50px]">
+                          <p className="text-xs text-muted-foreground">
+                            {format(new Date(t.date), "MMM", { locale: ptBR }).toUpperCase()}
+                          </p>
+                          <p className="text-lg font-bold">
+                            {format(new Date(t.date), "dd")}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="font-medium">{t.description || 'Sem descrição'}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {t.category?.name || 'Sem categoria'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className={cn(
+                        "font-medium",
+                        isIncome ? "text-success" : "text-destructive"
+                      )}>
+                        {isIncome ? '+' : '-'} {formatCurrency(Number(t.amount))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Forecast Table */}
         {(recurring.length > 0 || futureTransactions.length > 0) && <ForecastTable data={forecastData} />}
