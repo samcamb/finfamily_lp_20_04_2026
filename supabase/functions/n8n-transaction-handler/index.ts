@@ -232,8 +232,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
 
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
-  // Lógica de Parcelas
-  if (parsedInstallments && parsedInstallments > 1 && account.type === "credit_card") {
+  // Lógica de Parcelas (funciona para qualquer método: crediário, carnê, boleto parcelado, etc.)
+  if (parsedInstallments && parsedInstallments > 1) {
     const installmentGroupId = crypto.randomUUID();
     const transactions = [];
     const baseDate = new Date(transactionDate);
