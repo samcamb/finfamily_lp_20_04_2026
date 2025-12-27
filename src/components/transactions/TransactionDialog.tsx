@@ -81,7 +81,6 @@ export function TransactionDialog({
   });
 
   const selectedPaymentMethodId = form.watch('payment_method_id');
-  const isCreditCard = cards.some(c => c.id === selectedPaymentMethodId);
 
   useEffect(() => {
     if (transaction) {
@@ -133,7 +132,7 @@ export function TransactionDialog({
       payment_method_type: paymentMethodType,
       is_paid: data.is_paid,
       receipt_url: data.receipt_url || undefined,
-      installment_total: enableInstallments && isCreditCard ? data.installment_total : undefined,
+      installment_total: enableInstallments ? data.installment_total : undefined,
     });
   };
 
@@ -301,12 +300,12 @@ export function TransactionDialog({
             )}
           />
 
-          {/* Installment toggle - only for credit cards */}
-          {isCreditCard && !transaction && (
+          {/* Installment toggle - available for all payment methods */}
+          {!transaction && (
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div className="space-y-0.5">
                 <FormLabel className="text-base">Parcelar</FormLabel>
-                <p className="text-sm text-muted-foreground">Dividir em várias parcelas</p>
+                <p className="text-sm text-muted-foreground">Crediário, carnê, boleto parcelado, etc.</p>
               </div>
               <Switch
                 checked={enableInstallments}
@@ -315,7 +314,7 @@ export function TransactionDialog({
             </div>
           )}
 
-          {enableInstallments && isCreditCard && !transaction && (
+          {enableInstallments && !transaction && (
             <FormField
               control={form.control}
               name="installment_total"
