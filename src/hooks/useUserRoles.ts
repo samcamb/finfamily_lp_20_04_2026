@@ -44,34 +44,20 @@ export function useUserRoles() {
     enabled: !!profile?.household_id
   });
 
-  // Update user role using upsert
+  // Update user role - now with UNIQUE(user_id), we can use simple upsert
   const updateRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: AppRole }) => {
-      // Use upsert to handle both insert and update in one operation
+      // Delete existing role first, then insert new one
+      await supabase
+        .from('user_roles')
+        .delete()
+        .eq('user_id', userId);
+      
       const { error } = await supabase
         .from('user_roles')
-        .upsert(
-          { user_id: userId, role },
-          { onConflict: 'user_id,role', ignoreDuplicates: false }
-        );
+        .insert({ user_id: userId, role });
       
-      // If we get a conflict, we need to delete old role and insert new
-      if (error?.code === '23505') {
-        // Delete existing roles for this user first
-        await supabase
-          .from('user_roles')
-          .delete()
-          .eq('user_id', userId);
-        
-        // Then insert the new role
-        const { error: insertError } = await supabase
-          .from('user_roles')
-          .insert({ user_id: userId, role });
-        
-        if (insertError) throw insertError;
-      } else if (error) {
-        throw error;
-      }
+      if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['member-roles'] });
