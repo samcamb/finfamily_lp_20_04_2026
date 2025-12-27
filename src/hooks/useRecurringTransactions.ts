@@ -107,7 +107,7 @@ export function useRecurringTransactions() {
   });
 
   const createRecurring = useMutation({
-    mutationFn: async (data: CreateRecurringData) => {
+    mutationFn: async (data: CreateRecurringData & { created_by?: string }) => {
       if (!householdId) throw new Error('No household');
       
       const { data: result, error } = await supabase
@@ -115,6 +115,7 @@ export function useRecurringTransactions() {
         .insert({
           ...data,
           household_id: householdId,
+          created_by: data.created_by || profile?.id,
         })
         .select()
         .single();

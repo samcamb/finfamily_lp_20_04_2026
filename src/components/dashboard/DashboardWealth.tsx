@@ -76,7 +76,7 @@ export function DashboardWealth({
     const memberWallets = wallets.filter(w => w.owner_id === selectedMemberId);
     const walletBalance = memberWallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
 
-    // Filter goals by creator
+    // Filter goals by creator (include goals without creator for "all" only)
     const memberGoals = goals.filter(g => g.created_by === selectedMemberId);
     const goalsAmount = memberGoals.reduce((sum, g) => sum + Number(g.current_amount || 0), 0);
 
@@ -92,9 +92,9 @@ export function DashboardWealth({
       walletBalance,
       goalsAmount,
       pendingBills: pendingBillsAmount,
-      // Bank accounts and credit cards are shared (household level), not per member
-      bankBalance: totalBankBalance,
-      creditCardDebt: totalCreditCardDebt,
+      // When filtering by member, don't show household-level items
+      bankBalance: 0,
+      creditCardDebt: 0,
     };
   }, [selectedMemberId, wallets, goals, pendingTransactions, totalBankBalance, totalWalletBalance, totalGoals, totalPendingBills, totalCreditCardDebt]);
 

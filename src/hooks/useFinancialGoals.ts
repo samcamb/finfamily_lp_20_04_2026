@@ -83,7 +83,7 @@ export function useFinancialGoals() {
   });
 
   const createGoal = useMutation({
-    mutationFn: async (goalData: CreateGoalData) => {
+    mutationFn: async (goalData: CreateGoalData & { created_by?: string }) => {
       if (!householdId) throw new Error('No household');
       
       const { data, error } = await supabase
@@ -91,6 +91,7 @@ export function useFinancialGoals() {
         .insert({
           ...goalData,
           household_id: householdId,
+          created_by: goalData.created_by || profile?.id,
         })
         .select()
         .single();

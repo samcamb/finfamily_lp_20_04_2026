@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { TrendingUp, Plus, Trash2, Pencil, MoreHorizontal, ArrowUpCircle, ArrowDownCircle, Calendar, Building2, CreditCard, Wallet } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { TrendingUp, Plus, Trash2, Pencil, MoreHorizontal, ArrowUpCircle, ArrowDownCircle, Calendar, Building2, CreditCard, Wallet, User } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -11,6 +11,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { ForecastChart } from '@/components/forecast/ForecastChart';
 import { ForecastTable } from '@/components/forecast/ForecastTable';
 import { RecurringTransactionDialog } from '@/components/forecast/RecurringTransactionDialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   useRecurringTransactions,
   RecurringTransaction,
@@ -19,6 +21,7 @@ import {
 } from '@/hooks/useRecurringTransactions';
 import { useFinancialGoals, calculateMonthlyEffort } from '@/hooks/useFinancialGoals';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { useMembers } from '@/hooks/useMembers';
 import { toast } from 'sonner';
 import {
   DropdownMenu,
@@ -38,6 +41,13 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 
+const roleLabels: Record<string, string> = {
+  admin: 'Administrador',
+  parent: 'Responsável',
+  member: 'Membro',
+  child: 'Filho(a)',
+};
+
 export default function Forecast() {
   const { 
     recurring, 
@@ -50,11 +60,15 @@ export default function Forecast() {
   } = useRecurringTransactions();
   const { goals } = useFinancialGoals();
   const { accounts, wallets } = useAllPaymentMethods();
+  const { members } = useMembers();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<RecurringTransaction | null>(null);
   const [defaultType, setDefaultType] = useState<'income' | 'expense'>('expense');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('all');
+
+  const selectedMember = members.find(m => m.id === selectedMemberId);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -63,16 +77,106 @@ export default function Forecast() {
     }).format(value);
   };
 
-  // Calculate initial balance from accounts and wallets
-  const initialBalance = 
-    accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0) +
-    wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+  // Filter recurring transactions by member
+  const filteredRecurring = useMemo(() => {
+    if (selectedMemberId === 'all') {
+      return recurring;
+    }
+    return recurring.filter(r => r.created_by === selectedMemberId);
+  }, [recurring, selectedMemberId]);
 
-  // Generate forecast data with initial balance
-  const forecastData = generateForecast(12, initialBalance);
+  // Filter future transactions by member
+  const filteredFutureTransactions = useMemo(() => {
+    if (selectedMemberId === 'all') {
+      return futureTransactions;
+    }
+    return futureTransactions.filter(t => (t as any).created_by_profile_id === selectedMemberId);
+  }, [futureTransactions, selectedMemberId]);
 
-  // Calculate totals
-  const activeRecurring = recurring.filter(r => r.is_active);
+  // Calculate initial balance from accounts and wallets (filtered by member if applicable)
+  const initialBalance = useMemo(() => {
+    if (selectedMemberId === 'all') {
+      return accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0) +
+             wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+    }
+    // When filtering by member, only include their wallets
+    const memberWallets = wallets.filter(w => w.owner_id === selectedMemberId);
+    return memberWallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+  }, [accounts, wallets, selectedMemberId]);
+
+  // Generate forecast data with filtered transactions
+  const forecastData = useMemo(() => {
+    // Custom forecast generation using filtered data
+    const activeTransactions = filteredRecurring.filter(t => t.is_active);
+    const forecast: any[] = [];
+    let accumulated = initialBalance;
+    
+    for (let i = 0; i < 12; i++) {
+      const targetDate = new Date();
+      targetDate.setMonth(targetDate.getMonth() + i);
+      const monthKey = format(targetDate, 'yyyy-MM');
+      const monthLabel = format(targetDate, 'MMM/yy');
+      
+      let income = 0;
+      let expenses = 0;
+      
+      activeTransactions.forEach(t => {
+        let occurrences = 0;
+        switch (t.frequency) {
+          case 'monthly':
+            occurrences = 1;
+            break;
+          case 'weekly':
+            occurrences = 4;
+            break;
+          case 'yearly':
+            if (targetDate.getMonth() === new Date(t.start_date).getMonth()) {
+              occurrences = 1;
+            }
+            break;
+        }
+        const amount = t.amount * occurrences;
+        if (t.type === 'income') {
+          income += amount;
+        } else {
+          expenses += amount;
+        }
+      });
+
+      // Add future transactions for this month
+      const monthStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+      const monthEnd = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0);
+      
+      filteredFutureTransactions.forEach(t => {
+        const transactionDate = new Date(t.date);
+        if (transactionDate >= monthStart && transactionDate <= monthEnd) {
+          const amount = Number(t.amount);
+          if (t.category?.type === 'income') {
+            income += amount;
+          } else {
+            expenses += amount;
+          }
+        }
+      });
+      
+      const balance = income - expenses;
+      accumulated += balance;
+      
+      forecast.push({
+        month: monthKey,
+        monthLabel,
+        income,
+        expenses,
+        balance,
+        accumulated,
+      });
+    }
+    
+    return forecast;
+  }, [filteredRecurring, filteredFutureTransactions, initialBalance]);
+
+  // Calculate totals from filtered data
+  const activeRecurring = filteredRecurring.filter(r => r.is_active);
   const totalMonthlyIncome = activeRecurring
     .filter(r => r.type === 'income' && r.frequency === 'monthly')
     .reduce((sum, r) => sum + r.amount, 0);
@@ -81,9 +185,15 @@ export default function Forecast() {
     .reduce((sum, r) => sum + r.amount, 0);
   const monthlySavingsCapacity = totalMonthlyIncome - totalMonthlyExpenses;
 
-  // Calculate total monthly effort needed for active goals
-  const activeGoals = goals.filter(g => g.status === 'active');
-  const totalGoalsEffort = activeGoals.reduce((sum, g) => {
+  // Calculate total monthly effort needed for active goals (filtered by member)
+  const filteredGoals = useMemo(() => {
+    if (selectedMemberId === 'all') {
+      return goals.filter(g => g.status === 'active');
+    }
+    return goals.filter(g => g.status === 'active' && g.created_by === selectedMemberId);
+  }, [goals, selectedMemberId]);
+  
+  const totalGoalsEffort = filteredGoals.reduce((sum, g) => {
     return sum + calculateMonthlyEffort(g.current_amount, g.target_amount, g.deadline);
   }, 0);
 
@@ -144,8 +254,8 @@ export default function Forecast() {
     }
   };
 
-  const incomeTransactions = recurring.filter(r => r.type === 'income');
-  const expenseTransactions = recurring.filter(r => r.type === 'expense');
+  const incomeTransactions = filteredRecurring.filter(r => r.type === 'income');
+  const expenseTransactions = filteredRecurring.filter(r => r.type === 'expense');
 
   return (
     <AppLayout>
@@ -169,6 +279,39 @@ export default function Forecast() {
             </Button>
           </div>
         </div>
+
+        {/* Member Filter */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-4">
+              <User className="h-5 w-5 text-muted-foreground" />
+              <Select value={selectedMemberId} onValueChange={setSelectedMemberId}>
+                <SelectTrigger className="w-[200px]">
+                  <SelectValue placeholder="Selecione um membro" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os membros</SelectItem>
+                  {members.map(member => (
+                    <SelectItem key={member.id} value={member.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-5 w-5">
+                          <AvatarImage src={member.avatar_url || undefined} />
+                          <AvatarFallback className="text-xs">
+                            {member.first_name?.charAt(0) || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                        {member.first_name || 'Sem nome'}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedMember && (
+                <Badge variant="outline">{roleLabels[selectedMember.role || 'member']}</Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
         {/* KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
@@ -197,7 +340,7 @@ export default function Forecast() {
         </div>
 
         {/* Goals Feasibility Alert */}
-        {activeGoals.length > 0 && (
+        {filteredGoals.length > 0 && (
           <Card className={cn(
             "border-2",
             totalGoalsEffort <= monthlySavingsCapacity 
