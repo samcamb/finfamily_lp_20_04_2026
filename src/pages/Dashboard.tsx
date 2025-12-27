@@ -50,7 +50,8 @@ export default function Dashboard() {
     const available = Number(card.credit_limit || 0) - Number(card.current_balance || 0);
     return sum + available;
   }, 0);
-  const totalCreditCardDebt = cards.reduce((sum, card) => sum + Number(card.current_balance || 0), 0);
+  // Use credit card invoices total instead of card.current_balance
+  const totalCreditCardDebt = creditCardInvoices.reduce((sum, inv) => sum + inv.total, 0);
   const totalGoals = goals.reduce((sum, goal) => sum + Number(goal.current_amount || 0), 0);
   
   // Total pending bills (excluding credit card transactions)
@@ -148,6 +149,8 @@ export default function Dashboard() {
               creditCardInvoices={creditCardInvoices}
               recurringTransactions={recurring}
               members={members}
+              startDate={startDate}
+              endDate={endDate}
             />
           </TabsContent>
         </Tabs>

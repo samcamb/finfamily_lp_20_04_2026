@@ -15,7 +15,7 @@ import {
   Calendar,
   User
 } from 'lucide-react';
-import { format, isBefore, isToday, addDays } from 'date-fns';
+import { format, isBefore, isToday, addDays, isWithinInterval, parseISO, setDate } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -54,6 +54,7 @@ interface RecurringTransaction {
   day_of_month: number | null;
   type: string;
   created_by?: string | null;
+  is_active?: boolean;
 }
 
 interface DashboardBillsProps {
@@ -61,6 +62,8 @@ interface DashboardBillsProps {
   creditCardInvoices: CreditCardInvoice[];
   recurringTransactions: RecurringTransaction[];
   members: Member[];
+  startDate?: string;
+  endDate?: string;
 }
 
 const roleLabels: Record<string, string> = {
@@ -75,6 +78,8 @@ export function DashboardBills({
   creditCardInvoices,
   recurringTransactions,
   members,
+  startDate,
+  endDate,
 }: DashboardBillsProps) {
   const queryClient = useQueryClient();
   const [markingPaid, setMarkingPaid] = useState<string | null>(null);
@@ -82,20 +87,58 @@ export function DashboardBills({
 
   const selectedMember = members.find(m => m.id === selectedMemberId);
 
-  // Filter pending transactions that are NOT credit card transactions
+  // Filter pending transactions that are NOT credit card transactions and within date range
   const billsPending = useMemo(() => {
     let bills = pendingTransactions.filter(
       t => t.payment_method_type !== 'credit_card' && t.category?.type === 'expense'
     );
+    
+    // Filter by date range if provided
+    if (startDate && endDate) {
+      const start = parseISO(startDate);
+      const end = parseISO(endDate);
+      bills = bills.filter(t => {
+        const date = parseISO(t.date);
+        return isWithinInterval(date, { start, end });
+      });
+    }
     
     if (selectedMemberId !== 'all') {
       bills = bills.filter(t => t.created_by_profile_id === selectedMemberId);
     }
     
     return bills;
-  }, [pendingTransactions, selectedMemberId]);
+  }, [pendingTransactions, selectedMemberId, startDate, endDate]);
 
-  // Filter recurring transactions by member
+  // Filter recurring transactions by member and calculate next occurrence in period
+  const upcomingRecurringBills = useMemo(() => {
+    let recurring = recurringTransactions.filter(r => r.type === 'expense' && r.is_active !== false);
+    
+    if (selectedMemberId !== 'all') {
+      recurring = recurring.filter(r => r.created_by === selectedMemberId);
+    }
+
+    // If we have a date range, calculate the recurring bills that fall within it
+    if (startDate && endDate) {
+      const start = parseISO(startDate);
+      const end = parseISO(endDate);
+      
+      return recurring.map(r => {
+        // For monthly recurring, check if day_of_month falls within period
+        if (r.frequency === 'monthly' && r.day_of_month) {
+          const nextDate = setDate(start, r.day_of_month);
+          if (isWithinInterval(nextDate, { start, end })) {
+            return { ...r, nextDate };
+          }
+        }
+        return { ...r, nextDate: null };
+      }).filter(r => r.nextDate !== null);
+    }
+    
+    return recurring.map(r => ({ ...r, nextDate: null }));
+  }, [recurringTransactions, selectedMemberId, startDate, endDate]);
+
+  // Filter recurring transactions for display (without date calculation)
   const filteredRecurring = useMemo(() => {
     let recurring = recurringTransactions.filter(r => r.type === 'expense');
     

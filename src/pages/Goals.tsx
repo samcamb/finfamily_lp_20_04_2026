@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Target, Plus } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Target, Plus, User } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { KPICard } from '@/components/ui/kpi-card';
@@ -7,12 +7,17 @@ import { EmptyState } from '@/components/EmptyState';
 import { GoalCard } from '@/components/goals/GoalCard';
 import { GoalDialog } from '@/components/goals/GoalDialog';
 import { AddFundsDialog } from '@/components/goals/AddFundsDialog';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { 
   useFinancialGoals, 
   FinancialGoal, 
   CreateGoalData, 
   UpdateGoalData 
 } from '@/hooks/useFinancialGoals';
+import { useMembers } from '@/hooks/useMembers';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -25,13 +30,35 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
+const roleLabels: Record<string, string> = {
+  admin: 'Administrador',
+  parent: 'Responsável',
+  member: 'Membro',
+  child: 'Filho(a)',
+};
+
 export default function Goals() {
   const { goals, isLoading, createGoal, updateGoal, addFunds, deleteGoal } = useFinancialGoals();
+  const { members } = useMembers();
   
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
   const [addFundsDialogOpen, setAddFundsDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedGoal, setSelectedGoal] = useState<FinancialGoal | null>(null);
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('all');
+
+  const selectedMember = members.find(m => m.id === selectedMemberId);
+
+  // Filter goals by member
+  const filteredGoals = useMemo(() => {
+    if (selectedMemberId === 'all') {
+      return goals;
+    }
+    if (selectedMemberId === 'shared') {
+      return goals.filter(g => !g.created_by);
+    }
+    return goals.filter(g => g.created_by === selectedMemberId);
+  }, [goals, selectedMemberId]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -40,8 +67,8 @@ export default function Goals() {
     }).format(value);
   };
 
-  // KPI calculations
-  const activeGoals = goals.filter(g => g.status === 'active');
+  // KPI calculations based on filtered goals
+  const activeGoals = filteredGoals.filter(g => g.status === 'active');
   const totalTarget = activeGoals.reduce((sum, g) => sum + g.target_amount, 0);
   const totalSaved = activeGoals.reduce((sum, g) => sum + g.current_amount, 0);
   const totalRemaining = totalTarget - totalSaved;
@@ -154,8 +181,45 @@ export default function Goals() {
           </Button>
         </div>
 
+        {/* Member Filter */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-4">
+              <User className="h-5 w-5 text-muted-foreground" />
+              <Select value={selectedMemberId} onValueChange={setSelectedMemberId}>
+                <SelectTrigger className="w-[200px]">
+                  <SelectValue placeholder="Selecione um membro" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os membros</SelectItem>
+                  <SelectItem value="shared">Metas compartilhadas</SelectItem>
+                  {members.map(member => (
+                    <SelectItem key={member.id} value={member.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-5 w-5">
+                          <AvatarImage src={member.avatar_url || undefined} />
+                          <AvatarFallback className="text-xs">
+                            {member.first_name?.charAt(0) || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                        {member.first_name || 'Sem nome'}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedMember && (
+                <Badge variant="outline">{roleLabels[selectedMember.role || 'member']}</Badge>
+              )}
+              {selectedMemberId === 'shared' && (
+                <Badge variant="secondary">Sem responsável definido</Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* KPIs */}
-        {goals.length > 0 && (
+        {filteredGoals.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <KPICard
               title="Total em Metas"
@@ -183,11 +247,17 @@ export default function Goals() {
               <div key={i} className="h-64 bg-muted animate-pulse rounded-lg" />
             ))}
           </div>
-        ) : goals.length === 0 ? (
+        ) : filteredGoals.length === 0 ? (
           <EmptyState
             icon={Target}
-            title="Nenhuma meta cadastrada"
-            description="Crie sua primeira meta financeira para começar a acompanhar seus sonhos"
+            title={selectedMemberId === 'all' ? "Nenhuma meta cadastrada" : "Nenhuma meta encontrada"}
+            description={
+              selectedMemberId === 'all' 
+                ? "Crie sua primeira meta financeira para começar a acompanhar seus sonhos"
+                : selectedMemberId === 'shared'
+                  ? "Não há metas compartilhadas (sem responsável definido)"
+                  : `${selectedMember?.first_name || 'Este membro'} não possui metas cadastradas`
+            }
             action={
               <Button onClick={handleNewGoal}>
                 <Plus className="h-4 w-4 mr-2" />
@@ -197,7 +267,7 @@ export default function Goals() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {goals.map((goal) => (
+            {filteredGoals.map((goal) => (
               <GoalCard
                 key={goal.id}
                 goal={goal}
