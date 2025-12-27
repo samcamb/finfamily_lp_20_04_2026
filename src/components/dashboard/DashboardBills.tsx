@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { 
   FileText, 
   CreditCard, 
@@ -11,13 +13,14 @@ import {
   ArrowRight, 
   Check,
   Calendar,
-  AlertCircle
+  User
 } from 'lucide-react';
 import { format, isBefore, isToday, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Member } from '@/hooks/useMembers';
 
 interface PendingTransaction {
   id: string;
@@ -26,6 +29,7 @@ interface PendingTransaction {
   date: string;
   is_paid: boolean;
   payment_method_type?: string | null;
+  created_by_profile_id?: string | null;
   category?: {
     id: string;
     name: string;
@@ -49,26 +53,58 @@ interface RecurringTransaction {
   frequency: string;
   day_of_month: number | null;
   type: string;
+  created_by?: string | null;
 }
 
 interface DashboardBillsProps {
   pendingTransactions: PendingTransaction[];
   creditCardInvoices: CreditCardInvoice[];
   recurringTransactions: RecurringTransaction[];
+  members: Member[];
 }
+
+const roleLabels: Record<string, string> = {
+  admin: 'Administrador',
+  parent: 'Responsável',
+  member: 'Membro',
+  child: 'Filho(a)',
+};
 
 export function DashboardBills({
   pendingTransactions,
   creditCardInvoices,
   recurringTransactions,
+  members,
 }: DashboardBillsProps) {
   const queryClient = useQueryClient();
   const [markingPaid, setMarkingPaid] = useState<string | null>(null);
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('all');
+
+  const selectedMember = members.find(m => m.id === selectedMemberId);
 
   // Filter pending transactions that are NOT credit card transactions
-  const billsPending = pendingTransactions.filter(
-    t => t.payment_method_type !== 'credit_card' && t.category?.type === 'expense'
-  );
+  const billsPending = useMemo(() => {
+    let bills = pendingTransactions.filter(
+      t => t.payment_method_type !== 'credit_card' && t.category?.type === 'expense'
+    );
+    
+    if (selectedMemberId !== 'all') {
+      bills = bills.filter(t => t.created_by_profile_id === selectedMemberId);
+    }
+    
+    return bills;
+  }, [pendingTransactions, selectedMemberId]);
+
+  // Filter recurring transactions by member
+  const filteredRecurring = useMemo(() => {
+    let recurring = recurringTransactions.filter(r => r.type === 'expense');
+    
+    if (selectedMemberId !== 'all') {
+      recurring = recurring.filter(r => r.created_by === selectedMemberId);
+    }
+    
+    return recurring;
+  }, [recurringTransactions, selectedMemberId]);
 
   const totalBills = billsPending.reduce((sum, t) => sum + Number(t.amount), 0);
   const totalInvoices = creditCardInvoices.reduce((sum, inv) => sum + inv.total, 0);
@@ -110,8 +146,46 @@ export function DashboardBills({
     return null;
   };
 
+  const getMemberName = (profileId: string | null | undefined) => {
+    if (!profileId) return null;
+    return members.find(m => m.id === profileId);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Member Filter */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-4">
+            <User className="h-5 w-5 text-muted-foreground" />
+            <Select value={selectedMemberId} onValueChange={setSelectedMemberId}>
+              <SelectTrigger className="w-[200px]">
+                <SelectValue placeholder="Selecione um membro" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os membros</SelectItem>
+                {members.map(member => (
+                  <SelectItem key={member.id} value={member.id}>
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-5 w-5">
+                        <AvatarImage src={member.avatar_url || undefined} />
+                        <AvatarFallback className="text-xs">
+                          {member.first_name?.charAt(0) || '?'}
+                        </AvatarFallback>
+                      </Avatar>
+                      {member.first_name || 'Sem nome'}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selectedMember && (
+              <Badge variant="outline">{roleLabels[selectedMember.role || 'member']}</Badge>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4">
         <Card>
@@ -152,6 +226,11 @@ export function DashboardBills({
             <CardTitle className="flex items-center gap-2 text-base">
               <FileText className="h-5 w-5" />
               Boletos e Contas a Pagar
+              {selectedMember && (
+                <span className="text-sm font-normal text-muted-foreground">
+                  de {selectedMember.first_name}
+                </span>
+              )}
             </CardTitle>
             <Badge variant="outline">{billsPending.length}</Badge>
           </div>
@@ -164,89 +243,105 @@ export function DashboardBills({
             </div>
           ) : (
             <div className="space-y-3">
-              {billsPending.map((t) => (
-                <div 
-                  key={t.id} 
-                  className="flex items-center justify-between py-3 px-3 border rounded-lg hover:bg-muted/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      checked={false}
-                      disabled={markingPaid === t.id}
-                      onCheckedChange={() => handleMarkAsPaid(t.id)}
-                    />
-                    <div>
-                      <p className="font-medium">{t.description || t.category?.name || 'Conta'}</p>
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Calendar className="h-3 w-3" />
-                        {format(new Date(t.date), "dd 'de' MMMM", { locale: ptBR })}
-                        {getDueDateBadge(t.date)}
+              {billsPending.map((t) => {
+                const member = getMemberName(t.created_by_profile_id);
+                return (
+                  <div 
+                    key={t.id} 
+                    className="flex items-center justify-between py-3 px-3 border rounded-lg hover:bg-muted/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        checked={false}
+                        disabled={markingPaid === t.id}
+                        onCheckedChange={() => handleMarkAsPaid(t.id)}
+                      />
+                      {selectedMemberId === 'all' && member && (
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={member.avatar_url || undefined} />
+                          <AvatarFallback className="text-xs">
+                            {member.first_name?.charAt(0) || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                      )}
+                      <div>
+                        <p className="font-medium">{t.description || t.category?.name || 'Conta'}</p>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Calendar className="h-3 w-3" />
+                          {format(new Date(t.date), "dd 'de' MMMM", { locale: ptBR })}
+                          {selectedMemberId === 'all' && member && (
+                            <span>• {member.first_name}</span>
+                          )}
+                          {getDueDateBadge(t.date)}
+                        </div>
                       </div>
                     </div>
+                    <span className="font-semibold text-destructive">
+                      R$ {Number(t.amount).toFixed(2)}
+                    </span>
                   </div>
-                  <span className="font-semibold text-destructive">
-                    R$ {Number(t.amount).toFixed(2)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Credit Card Invoices */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CreditCard className="h-5 w-5" />
-              Faturas de Cartão de Crédito
-            </CardTitle>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/invoices">
-                Ver detalhes
-                <ArrowRight className="h-4 w-4 ml-1" />
-              </Link>
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {creditCardInvoices.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Nenhum cartão de crédito cadastrado.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {creditCardInvoices.map((invoice) => (
-                <div 
-                  key={invoice.cardId}
-                  className="flex items-center justify-between py-3 px-3 border rounded-lg"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-                      <CreditCard className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-medium">{invoice.cardName}</p>
-                      <p className="text-sm text-muted-foreground">
-                        Vence em {format(invoice.dueDate, "dd 'de' MMMM", { locale: ptBR })}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-destructive">
-                      R$ {invoice.total.toFixed(2)}
-                    </p>
-                    {invoice.isOpen && (
-                      <Badge variant="secondary" className="text-xs">Aberta</Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
+      {/* Credit Card Invoices - Only show when viewing all members */}
+      {selectedMemberId === 'all' && (
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <CreditCard className="h-5 w-5" />
+                Faturas de Cartão de Crédito
+              </CardTitle>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/invoices">
+                  Ver detalhes
+                  <ArrowRight className="h-4 w-4 ml-1" />
+                </Link>
+              </Button>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent>
+            {creditCardInvoices.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Nenhum cartão de crédito cadastrado.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {creditCardInvoices.map((invoice) => (
+                  <div 
+                    key={invoice.cardId}
+                    className="flex items-center justify-between py-3 px-3 border rounded-lg"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                        <CreditCard className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-medium">{invoice.cardName}</p>
+                        <p className="text-sm text-muted-foreground">
+                          Vence em {format(invoice.dueDate, "dd 'de' MMMM", { locale: ptBR })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-destructive">
+                        R$ {invoice.total.toFixed(2)}
+                      </p>
+                      {invoice.isOpen && (
+                        <Badge variant="secondary" className="text-xs">Aberta</Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Recurring Expenses */}
       <Card>
@@ -255,6 +350,11 @@ export function DashboardBills({
             <CardTitle className="flex items-center gap-2 text-base">
               <RefreshCw className="h-5 w-5" />
               Despesas Recorrentes
+              {selectedMember && (
+                <span className="text-sm font-normal text-muted-foreground">
+                  de {selectedMember.first_name}
+                </span>
+              )}
             </CardTitle>
             <Button variant="outline" size="sm" asChild>
               <Link to="/forecast">
@@ -265,14 +365,13 @@ export function DashboardBills({
           </div>
         </CardHeader>
         <CardContent>
-          {recurringTransactions.filter(r => r.type === 'expense').length === 0 ? (
+          {filteredRecurring.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
               Nenhuma despesa recorrente cadastrada.
             </p>
           ) : (
             <div className="space-y-3">
-              {recurringTransactions
-                .filter(r => r.type === 'expense')
+              {filteredRecurring
                 .slice(0, 5)
                 .map((recurring) => (
                   <div 

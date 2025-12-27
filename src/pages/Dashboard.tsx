@@ -127,6 +127,14 @@ export default function Dashboard() {
               totalGoals={totalGoals}
               totalCreditCardDebt={totalCreditCardDebt}
               totalPendingBills={totalPendingBills}
+              members={members}
+              wallets={wallets}
+              goals={goals}
+              pendingTransactions={pendingTransactions.map(t => ({
+                ...t,
+                payment_method_type: (t as any).payment_method_type,
+                created_by_profile_id: (t as any).created_by_profile_id,
+              }))}
             />
           </TabsContent>
 
@@ -135,9 +143,11 @@ export default function Dashboard() {
               pendingTransactions={pendingTransactions.map(t => ({
                 ...t,
                 payment_method_type: (t as any).payment_method_type,
+                created_by_profile_id: (t as any).created_by_profile_id,
               }))}
               creditCardInvoices={creditCardInvoices}
               recurringTransactions={recurring}
+              members={members}
             />
           </TabsContent>
         </Tabs>

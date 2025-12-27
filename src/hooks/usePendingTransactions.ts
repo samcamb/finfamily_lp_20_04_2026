@@ -18,6 +18,8 @@ export function usePendingTransactions() {
           description,
           date,
           is_paid,
+          payment_method_type,
+          created_by_profile_id,
           category:categories(id, name, type, icon)
         `)
         .eq('household_id', profile.household_id)
