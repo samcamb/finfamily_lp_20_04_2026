@@ -1,3 +1,106 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST")
+    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
+
+  try {
+    const body = await req.json();
+    const { action, secret } = body;
+
+    const expectedSecret = Deno.env.get("N8N_WEBHOOK_SECRET");
+    if (!expectedSecret || secret !== expectedSecret) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    }
+
+    const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    if (action === "get_user") return await handleGetUser(supabase, body);
+    if (action === "create_transaction") return await handleCreateTransaction(supabase, body);
+
+    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: corsHeaders });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    return new Response(JSON.stringify({ error: "Internal server error", details: errorMessage }), {
+      status: 500,
+      headers: corsHeaders,
+    });
+  }
+});
+
+// --- HELPER: ENCONTRAR CONTA ---
+async function findAccount(supabase: any, householdId: string, searchName: string, userId: string, firstName: string) {
+  const tables = ["credit_cards", "bank_accounts", "wallets"];
+  const types = ["credit_card", "bank_account", "wallet"];
+
+  for (let i = 0; i < tables.length; i++) {
+    const { data } = await supabase
+      .from(tables[i])
+      .select("id, name")
+      .eq("household_id", householdId)
+      .ilike("name", `%${searchName}%`);
+
+    if (data && data.length > 0) {
+      const ownerMatch = data.find((acc: any) => acc.name.toLowerCase().includes(firstName.toLowerCase()));
+      return {
+        id: ownerMatch ? ownerMatch.id : data[0].id,
+        name: ownerMatch ? ownerMatch.name : data[0].name,
+        type: types[i],
+      };
+    }
+  }
+  return null;
+}
+
+// --- HELPER: RESOLVER CATEGORIA ---
+async function resolveCategory(supabase: any, householdId: string, type: string, name: string) {
+  const { data: existing } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("household_id", householdId)
+    .eq("type", type)
+    .ilike("name", name)
+    .limit(1);
+
+  if (existing?.length) return existing[0].id;
+
+  const { data: newCat } = await supabase
+    .from("categories")
+    .insert({ name: name, type, household_id: householdId, icon: "arrow-right-left" })
+    .select("id")
+    .single();
+
+  return newCat?.id;
+}
+
+async function handleGetUser(supabase: any, body: any) {
+  const { telegramChatId } = body;
+  if (!telegramChatId)
+    return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, first_name, household_id")
+    .eq("telegram_chat_id", telegramChatId)
+    .maybeSingle();
+  if (!profile) return new Response(JSON.stringify({ error: "User not found" }), { status: 404, headers: corsHeaders });
+
+  return new Response(
+    JSON.stringify({ userId: profile.id, householdId: profile.household_id, firstName: profile.first_name }),
+    { status: 200, headers: corsHeaders },
+  );
+}
+
+// --- FUNÇÃO PRINCIPAL COM SMART MATCH ---
 async function handleCreateTransaction(supabase: any, body: any) {
   const {
     telegramChatId,
