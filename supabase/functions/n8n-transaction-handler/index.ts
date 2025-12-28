@@ -37,18 +37,16 @@ serve(async (req) => {
   }
 });
 
-// --- HELPER: ENCONTRAR CONTA ---
+// --- HELPERS ---
 async function findAccount(supabase: any, householdId: string, searchName: string, userId: string, firstName: string) {
   const tables = ["credit_cards", "bank_accounts", "wallets"];
   const types = ["credit_card", "bank_account", "wallet"];
-
   for (let i = 0; i < tables.length; i++) {
     const { data } = await supabase
       .from(tables[i])
       .select("id, name")
       .eq("household_id", householdId)
       .ilike("name", `%${searchName}%`);
-
     if (data && data.length > 0) {
       const ownerMatch = data.find((acc: any) => acc.name.toLowerCase().includes(firstName.toLowerCase()));
       return {
@@ -61,7 +59,6 @@ async function findAccount(supabase: any, householdId: string, searchName: strin
   return null;
 }
 
-// --- HELPER: RESOLVER CATEGORIA ---
 async function resolveCategory(supabase: any, householdId: string, type: string, name: string) {
   const { data: existing } = await supabase
     .from("categories")
@@ -70,37 +67,32 @@ async function resolveCategory(supabase: any, householdId: string, type: string,
     .eq("type", type)
     .ilike("name", name)
     .limit(1);
-
   if (existing?.length) return existing[0].id;
-
   const { data: newCat } = await supabase
     .from("categories")
     .insert({ name: name, type, household_id: householdId, icon: "arrow-right-left" })
     .select("id")
     .single();
-
   return newCat?.id;
 }
 
+// --- HANDLERS ---
 async function handleGetUser(supabase: any, body: any) {
   const { telegramChatId } = body;
   if (!telegramChatId)
     return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
-
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, first_name, household_id")
     .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
   if (!profile) return new Response(JSON.stringify({ error: "User not found" }), { status: 404, headers: corsHeaders });
-
   return new Response(
     JSON.stringify({ userId: profile.id, householdId: profile.household_id, firstName: profile.first_name }),
     { status: 200, headers: corsHeaders },
   );
 }
 
-// --- FUNÇÃO PRINCIPAL ---
 async function handleCreateTransaction(supabase: any, body: any) {
   const {
     telegramChatId,
@@ -116,11 +108,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
     toAccountName,
   } = body;
 
-  if (!telegramChatId || amount === undefined || !type) {
+  if (!telegramChatId || amount === undefined || !type)
     return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400, headers: corsHeaders });
-  }
 
-  // 1. Identificar Usuário
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, household_id, first_name")
@@ -132,20 +122,16 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const { id: userId, household_id: householdId, first_name: firstName } = profile;
   const transactionDate = date ? new Date(date).toISOString() : new Date().toISOString();
 
-  // =================================================================================
-  // 🔄 MODO TRANSFERÊNCIA
-  // =================================================================================
+  // MODO TRANSFERÊNCIA
   if (type === "transfer" && toAccountName) {
     const fromAcc = await findAccount(supabase, householdId, accountName, userId, firstName);
     const toAcc = await findAccount(supabase, householdId, toAccountName, userId, firstName);
-
-    if (!fromAcc || !toAcc) {
+    if (!fromAcc || !toAcc)
       return new Response(JSON.stringify({ error: `Contas não encontradas` }), { status: 400, headers: corsHeaders });
-    }
 
     const catExpenseId = await resolveCategory(supabase, householdId, "expense", "Transferência");
     const catIncomeId = await resolveCategory(supabase, householdId, "income", "Transferência");
-    const linkedTransferId = crypto.randomUUID();
+    const linkedId = crypto.randomUUID();
 
     const { error } = await supabase.from("transactions").insert([
       {
@@ -159,7 +145,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         payment_method_type: fromAcc.type,
         is_paid: true,
         is_transfer: true,
-        linked_transfer_id: linkedTransferId,
+        linked_transfer_id: linkedId,
       },
       {
         amount: Math.abs(Number(amount)),
@@ -172,10 +158,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
         payment_method_type: toAcc.type,
         is_paid: true,
         is_transfer: true,
-        linked_transfer_id: linkedTransferId,
+        linked_transfer_id: linkedId,
       },
     ]);
-
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
     return new Response(JSON.stringify({ success: true, isTransfer: true, message: `Transferido ${amount}` }), {
       status: 200,
@@ -183,13 +168,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
     });
   }
 
-  // =================================================================================
-  // 📝 MODO NORMAL
-  // =================================================================================
-  // 🛡️ TRAVA DE SEGURANÇA 1: Identificar a Conta de Pagamento (Itaú, Nubank, etc)
+  // MODO NORMAL - Prepara Conta e Categoria
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
-
-  // Fallback de conta (Cria Carteira se não existir)
   if (!account) {
     const { data: defaultWallet } = await supabase
       .from("wallets")
@@ -197,132 +177,106 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .eq("household_id", householdId)
       .limit(1)
       .maybeSingle();
-    if (defaultWallet) {
-      account = { id: defaultWallet.id, name: defaultWallet.name, type: "wallet" };
-    } else {
-      const { data: newWa } = await supabase
-        .from("wallets")
-        .insert({ name: "Carteira Principal", balance: 0, household_id: householdId })
-        .select("id, name")
-        .single();
-      if (newWa) account = { id: newWa.id, name: newWa.name, type: "wallet" };
-    }
+    account = defaultWallet ? { id: defaultWallet.id, name: defaultWallet.name, type: "wallet" } : null;
   }
+
+  // 🛡️ TRAVA DE SEGURANÇA
   if (!account)
-    return new Response(JSON.stringify({ error: "Falha crítica: Nenhuma conta encontrada." }), {
-      status: 500,
-      headers: corsHeaders,
-    });
+    return new Response(JSON.stringify({ error: "Nenhuma conta encontrada." }), { status: 500, headers: corsHeaders });
 
-  // Resolve a Categoria Padrão (será sobrescrita se achar recorrencia)
   let categoryId = await resolveCategory(supabase, householdId, type, categoryName || "Outros");
-
-  // =================================================================================
-  // 🕵️‍♂️ SMART MATCH SUPERIOR (Busca em Pendentes E Recorrentes)
-  // =================================================================================
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
   let matchMessage = null;
   let foundRecurrence = false;
 
-  // Só roda se for Despesa Paga e NÃO for parcelamento novo
+  // 🕵️‍♂️ SMART MATCH SUPERIOR (Busca textual inteligente)
   if (type === "expense" && is_paid === true && !parsedInstallments) {
-    // 1. Busca por CONTA PENDENTE (Instância já gerada) - Prioridade Máxima
-    // Tenta Valor Exato primeiro
-    let { data: pendingMatch } = await supabase
+    // A. Busca PENDÊNCIAS (Prioridade 1)
+    // Busca todas pendentes do mês para varrer no código (mais seguro que SQL ilike complexo)
+    const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+    const { data: pendings } = await supabase
       .from("transactions")
       .select("id, description, amount, date")
       .eq("household_id", householdId)
       .eq("is_paid", false)
-      .gte("amount", Math.abs(Number(amount)) - 0.5)
-      .lte("amount", Math.abs(Number(amount)) + 0.5)
-      .order("date", { ascending: true })
-      .limit(1)
-      .maybeSingle();
+      .gte("date", startOfMonth)
+      .limit(50); // Otimização
 
-    // Se não achou por valor, tenta por DESCRIÇÃO (ex: "Luz") no mês atual
-    if (!pendingMatch && description && description.length > 3) {
-      const searchKey = description.split(" ")[0]; // Pega a primeira palavra
-      const { data: descMatch } = await supabase
-        .from("transactions")
-        .select("id, description, amount, date")
-        .eq("household_id", householdId)
-        .eq("is_paid", false)
-        .ilike("description", `%${searchKey}%`)
-        .gte("date", new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString())
-        .order("date", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (descMatch) pendingMatch = descMatch;
+    let pendingMatch = null;
+
+    // 1. Tenta Valor Exato
+    if (pendings) pendingMatch = pendings.find((p: any) => Math.abs(p.amount - Number(amount)) < 0.5);
+
+    // 2. Tenta Nome (Se a descrição do input contiver o nome da pendência ou vice-versa)
+    if (!pendingMatch && pendings && description) {
+      // Ex: Input "Paguei a luz" -> Pendência "Conta de Luz" (Match "luz")
+      const cleanDesc = description.toLowerCase();
+      pendingMatch = pendings.find((p: any) => {
+        const pDesc = p.description ? p.description.toLowerCase() : "";
+        // Verifica se palavras chaves batem (ex: p=Netflix, input=Paguei Netflix)
+        return pDesc.length > 2 && cleanDesc.includes(pDesc);
+      });
     }
 
-    // ACHOU PENDENTE? ATUALIZA E PARA.
     if (pendingMatch) {
       const { error: updateError } = await supabase
         .from("transactions")
         .update({
           is_paid: true,
-          amount: Math.abs(Number(amount)), // Atualiza valor real
+          amount: Math.abs(Number(amount)),
           payment_method_id: account.id,
           payment_method_type: account.type,
           date: transactionDate,
           updated_at: new Date().toISOString(),
         })
         .eq("id", pendingMatch.id);
-
-      if (!updateError) {
+      if (!updateError)
         return new Response(
           JSON.stringify({
             success: true,
             transactionId: pendingMatch.id,
-            message: `Conta '${pendingMatch.description}' de R$ ${pendingMatch.amount} localizada e paga com R$ ${amount}! ✅`,
+            message: `Conta '${pendingMatch.description}' atualizada e paga! ✅`,
             matched: true,
             category: { name: categoryName },
             account: { name: account.name },
           }),
           { status: 200, headers: corsHeaders },
         );
-      }
     }
 
-    // 2. BUSCA POR REGRA DE RECORRÊNCIA (Se não achou pendente)
-    // Isso resolve o caso "Tenho conta recorrente lançada mas não gerou boleto ainda"
-    if (!pendingMatch && description && description.length > 3) {
-      const searchKey = description.split(" ")[0];
-      // Busca na tabela de REGRAS
-      const { data: recurringRule } = await supabase
+    // B. Busca RECORRÊNCIAS (Prioridade 2)
+    if (!pendingMatch && description) {
+      const { data: rules } = await supabase
         .from("recurring_transactions")
         .select("id, name, category_id")
-        .eq("household_id", householdId)
-        .ilike("name", `%${searchKey}%`)
-        .limit(1)
-        .maybeSingle();
+        .eq("household_id", householdId);
 
-      if (recurringRule) {
-        // Bingo! Achamos a regra. Vamos usar a categoria dela e avisar o usuário.
-        foundRecurrence = true;
-        matchMessage = `Recorrência '${recurringRule.name}' detectada e registrada! 🔄`;
-        if (recurringRule.category_id) categoryId = recurringRule.category_id;
-        // Nota: Não damos "update" na regra, pois a regra é fixa. Apenas criamos a transação vinculada.
+      if (rules) {
+        const cleanDesc = description.toLowerCase();
+        // Procura uma regra cujo nome esteja DENTRO da frase do usuário
+        const matchedRule = rules.find((r: any) => cleanDesc.includes(r.name.toLowerCase()));
+
+        if (matchedRule) {
+          foundRecurrence = true;
+          matchMessage = `Recorrência '${matchedRule.name}' identificada!`;
+          if (matchedRule.category_id) categoryId = matchedRule.category_id;
+        }
       }
     }
   }
 
-  // =================================================================================
-  // CRIAÇÃO (Se não achou pendente para atualizar, cria nova)
-  // =================================================================================
-
-  // Caso Parcelado
+  // CRIAÇÃO (Se não achou pendente)
   if (parsedInstallments && parsedInstallments > 1) {
-    const installmentGroupId = crypto.randomUUID();
+    const groupId = crypto.randomUUID();
     const transactions = [];
     const baseDate = new Date(transactionDate);
     for (let i = 0; i < parsedInstallments; i++) {
-      const installmentDate = new Date(baseDate);
-      installmentDate.setMonth(installmentDate.getMonth() + i);
+      const iDate = new Date(baseDate);
+      iDate.setMonth(iDate.getMonth() + i);
       transactions.push({
         amount: Math.abs(Number(amount)),
-        description: description || null,
-        date: installmentDate.toISOString().split("T")[0],
+        description,
+        date: iDate.toISOString(),
         category_id: categoryId,
         household_id: householdId,
         created_by_profile_id: userId,
@@ -330,29 +284,27 @@ async function handleCreateTransaction(supabase: any, body: any) {
         payment_method_type: account.type,
         installment_number: i + 1,
         installment_total: parsedInstallments,
-        installment_group_id: installmentGroupId,
+        installment_group_id: groupId,
         is_paid: i === 0 ? is_paid !== false : false,
-        receipt_url: receipt_url || null,
       });
     }
-    const { data: createdTransactions, error } = await supabase.from("transactions").insert(transactions).select("id");
+    const { data: created, error } = await supabase.from("transactions").insert(transactions).select("id");
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
     return new Response(
       JSON.stringify({
         success: true,
-        transactionIds: createdTransactions.map((t: any) => t.id),
+        transactionIds: created.map((t: any) => t.id),
         installments: parsedInstallments,
       }),
       { status: 200, headers: corsHeaders },
     );
   }
 
-  // Transação Única (Criada agora, mas pode ter vindo de uma recorrência achada)
   const { data: transaction, error } = await supabase
     .from("transactions")
     .insert({
       amount: Math.abs(Number(amount)),
-      description: description || null,
+      description,
       date: transactionDate,
       category_id: categoryId,
       household_id: householdId,
@@ -360,18 +312,16 @@ async function handleCreateTransaction(supabase: any, body: any) {
       payment_method_id: account.id,
       payment_method_type: account.type,
       is_paid: is_paid !== false,
-      receipt_url: receipt_url || null,
     })
     .select("id")
     .single();
 
   if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
-
   return new Response(
     JSON.stringify({
       success: true,
       transactionId: transaction.id,
-      message: matchMessage || null, // Manda a mensagem se achou recorrencia
+      message: matchMessage,
       category: { name: categoryName },
       account: { name: account.name },
       matched: foundRecurrence,
