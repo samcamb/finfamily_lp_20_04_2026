@@ -1,105 +1,3 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  if (req.method !== "POST")
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
-
-  try {
-    const body = await req.json();
-    const { action, secret } = body;
-
-    const expectedSecret = Deno.env.get("N8N_WEBHOOK_SECRET");
-    if (!expectedSecret || secret !== expectedSecret) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
-    }
-
-    const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-
-    if (action === "get_user") return await handleGetUser(supabase, body);
-    if (action === "create_transaction") return await handleCreateTransaction(supabase, body);
-
-    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: corsHeaders });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-    return new Response(JSON.stringify({ error: "Internal server error", details: errorMessage }), {
-      status: 500,
-      headers: corsHeaders,
-    });
-  }
-});
-
-// --- HELPER: ENCONTRAR CONTA ---
-async function findAccount(supabase: any, householdId: string, searchName: string, userId: string, firstName: string) {
-  const tables = ["credit_cards", "bank_accounts", "wallets"];
-  const types = ["credit_card", "bank_account", "wallet"];
-
-  for (let i = 0; i < tables.length; i++) {
-    const { data } = await supabase
-      .from(tables[i])
-      .select("id, name")
-      .eq("household_id", householdId)
-      .ilike("name", `%${searchName}%`);
-
-    if (data && data.length > 0) {
-      const ownerMatch = data.find((acc: any) => acc.name.toLowerCase().includes(firstName.toLowerCase()));
-      return {
-        id: ownerMatch ? ownerMatch.id : data[0].id,
-        name: ownerMatch ? ownerMatch.name : data[0].name,
-        type: types[i],
-      };
-    }
-  }
-  return null;
-}
-
-// --- HELPER: RESOLVER CATEGORIA ---
-async function resolveCategory(supabase: any, householdId: string, type: string, name: string) {
-  const { data: existing } = await supabase
-    .from("categories")
-    .select("id")
-    .eq("household_id", householdId)
-    .eq("type", type)
-    .ilike("name", name)
-    .limit(1);
-
-  if (existing?.length) return existing[0].id;
-
-  const { data: newCat } = await supabase
-    .from("categories")
-    .insert({ name: name, type, household_id: householdId, icon: "arrow-right-left" })
-    .select("id")
-    .single();
-
-  return newCat?.id;
-}
-
-async function handleGetUser(supabase: any, body: any) {
-  const { telegramChatId } = body;
-  if (!telegramChatId)
-    return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, first_name, household_id")
-    .eq("telegram_chat_id", telegramChatId)
-    .maybeSingle();
-  if (!profile) return new Response(JSON.stringify({ error: "User not found" }), { status: 404, headers: corsHeaders });
-
-  return new Response(
-    JSON.stringify({ userId: profile.id, householdId: profile.household_id, firstName: profile.first_name }),
-    { status: 200, headers: corsHeaders },
-  );
-}
-
 async function handleCreateTransaction(supabase: any, body: any) {
   const {
     telegramChatId,
@@ -139,20 +37,15 @@ async function handleCreateTransaction(supabase: any, body: any) {
     const toAcc = await findAccount(supabase, householdId, toAccountName, userId, firstName);
 
     if (!fromAcc || !toAcc) {
-      return new Response(
-        JSON.stringify({ error: `Contas não encontradas: Origem(${!!fromAcc}) Destino(${!!toAcc})` }),
-        { status: 400, headers: corsHeaders },
-      );
+      return new Response(JSON.stringify({ error: `Contas não encontradas` }), { status: 400, headers: corsHeaders });
     }
 
     const catExpenseId = await resolveCategory(supabase, householdId, "expense", "Transferência");
     const catIncomeId = await resolveCategory(supabase, householdId, "income", "Transferência");
-
     const linkedTransferId = crypto.randomUUID();
 
     const { error } = await supabase.from("transactions").insert([
       {
-        // Saída
         amount: Math.abs(Number(amount)),
         description: description || `Transf. para ${toAcc.name}`,
         date: transactionDate,
@@ -166,7 +59,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
         linked_transfer_id: linkedTransferId,
       },
       {
-        // Entrada
         amount: Math.abs(Number(amount)),
         description: description || `Transf. de ${fromAcc.name}`,
         date: transactionDate,
@@ -182,26 +74,19 @@ async function handleCreateTransaction(supabase: any, body: any) {
     ]);
 
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        isTransfer: true,
-        message: `Transferido ${amount} de ${fromAcc.name} para ${toAcc.name}`,
-      }),
-      { status: 200, headers: corsHeaders },
-    );
+    return new Response(JSON.stringify({ success: true, isTransfer: true, message: `Transferido ${amount}` }), {
+      status: 200,
+      headers: corsHeaders,
+    });
   }
 
   // =================================================================================
-  // 📝 MODO TRANSAÇÃO NORMAL
+  // 📝 MODO NORMAL
   // =================================================================================
-
   const categoryId = await resolveCategory(supabase, householdId, type, categoryName || "Outros");
-
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
 
-  // Fallback se não achar conta
+  // Fallback de conta
   if (!account) {
     const { data: defaultWallet } = await supabase
       .from("wallets")
@@ -221,18 +106,84 @@ async function handleCreateTransaction(supabase: any, body: any) {
     }
   }
 
-  // 🛡️ CORREÇÃO DO ERRO TS18047: TRAVA DE SEGURANÇA
-  // Se mesmo após o fallback o 'account' for null, paramos aqui.
+  // 🛡️ TRAVA DE SEGURANÇA (Crucial!)
   if (!account) {
-    return new Response(JSON.stringify({ error: "Falha crítica: Nenhuma conta encontrada ou criada." }), {
+    return new Response(JSON.stringify({ error: "Falha crítica: Nenhuma conta encontrada." }), {
       status: 500,
       headers: corsHeaders,
     });
   }
 
+  // 🕵️‍♂️ SMART MATCH (Lógica Melhorada para Variáveis)
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
-  // Lógica de Parcelas (funciona para qualquer método: crediário, carnê, boleto parcelado, etc.)
+  // Só roda se for Despesa, se for "Paga" e se NÃO for parcelamento novo
+  if (type === "expense" && is_paid === true && !parsedInstallments) {
+    // TENTATIVA 1: Busca por VALOR exato (Prioridade alta)
+    let { data: pendingMatch } = await supabase
+      .from("transactions")
+      .select("id, description, amount, date")
+      .eq("household_id", householdId)
+      .eq("is_paid", false)
+      .gte("amount", Math.abs(Number(amount)) - 0.5)
+      .lte("amount", Math.abs(Number(amount)) + 0.5)
+      .order("date", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    // TENTATIVA 2: Se não achou por valor, busca por DESCRIÇÃO parecida (Para conta de luz variável)
+    // Ex: Busca "Luz" e o valor pendente era 1200, mas pagou 1100.
+    if (!pendingMatch && description && description.length > 3) {
+      const searchKey = description.split(" ")[0]; // Pega a primeira palavra (Ex: "Luz", "Condominio")
+
+      const { data: descMatch } = await supabase
+        .from("transactions")
+        .select("id, description, amount, date")
+        .eq("household_id", householdId)
+        .eq("is_paid", false)
+        .ilike("description", `%${searchKey}%`)
+        .gte("date", new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()) // Apenas deste mês
+        .order("date", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (descMatch) {
+        pendingMatch = descMatch;
+      }
+    }
+
+    if (pendingMatch) {
+      // ATUALIZA (Paga) a conta existente e ATUALIZA O VALOR para o real pago
+      const { error: updateError } = await supabase
+        .from("transactions")
+        .update({
+          is_paid: true,
+          amount: Math.abs(Number(amount)), // <--- AQUI ESTÁ O SEGREDO
+          payment_method_id: account.id,
+          payment_method_type: account.type,
+          date: transactionDate,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", pendingMatch.id);
+
+      if (!updateError) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            transactionId: pendingMatch.id,
+            message: `Conta '${pendingMatch.description}' atualizada de R$ ${pendingMatch.amount} para R$ ${amount} e Paga! ✅`,
+            matched: true,
+            old_description: pendingMatch.description,
+            category: { name: categoryName },
+            account: { name: account.name },
+          }),
+          { status: 200, headers: corsHeaders },
+        );
+      }
+    }
+  }
+
+  // Se não achou match, cria nova (Parcelamento ou Única)
   if (parsedInstallments && parsedInstallments > 1) {
     const installmentGroupId = crypto.randomUUID();
     const transactions = [];
@@ -241,7 +192,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
     for (let i = 0; i < parsedInstallments; i++) {
       const installmentDate = new Date(baseDate);
       installmentDate.setMonth(installmentDate.getMonth() + i);
-
       transactions.push({
         amount: Math.abs(Number(amount)),
         description: description || null,
@@ -261,7 +211,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
 
     const { data: createdTransactions, error } = await supabase.from("transactions").insert(transactions).select("id");
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
-
     return new Response(
       JSON.stringify({
         success: true,
@@ -298,6 +247,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
       transactionId: transaction.id,
       category: { name: categoryName },
       account: { name: account.name },
+      matched: false,
     }),
     { status: 200, headers: corsHeaders },
   );
