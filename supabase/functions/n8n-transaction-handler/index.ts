@@ -76,6 +76,7 @@ async function resolveCategory(supabase: any, householdId: string, type: string,
   return newCat?.id;
 }
 
+// --- HANDLERS ---
 async function handleGetUser(supabase: any, body: any) {
   const { telegramChatId } = body;
   if (!telegramChatId)
@@ -92,7 +93,6 @@ async function handleGetUser(supabase: any, body: any) {
   );
 }
 
-// --- FUNÇÃO PRINCIPAL ---
 async function handleCreateTransaction(supabase: any, body: any) {
   const {
     telegramChatId,
@@ -122,7 +122,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const { id: userId, household_id: householdId, first_name: firstName } = profile;
   const transactionDate = date ? new Date(date).toISOString() : new Date().toISOString();
 
-  // 1. MODO TRANSFERÊNCIA
+  // MODO TRANSFERÊNCIA
   if (type === "transfer" && toAccountName) {
     const fromAcc = await findAccount(supabase, householdId, accountName, userId, firstName);
     const toAcc = await findAccount(supabase, householdId, toAccountName, userId, firstName);
@@ -168,7 +168,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     });
   }
 
-  // PREPARAÇÃO COMUM
+  // PREPARAÇÃO NORMAL
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
   if (!account) {
     const { data: defaultWallet } = await supabase
@@ -185,19 +185,30 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Novo!)
-  // Gatilho: Se a descrição contiver "Recorrência" ou "Todo mês"
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Agora "Insensitive" a Acentos)
   // =================================================================================
-  const descLower = description ? description.toLowerCase() : "";
-  if (descLower.includes("recorrência") || descLower.includes("todo mês") || descLower.includes("fixa")) {
-    // 1. Criar a "Regra" na tabela recurring_transactions (Para aparecer na aba Recorrências)
-    // Remove a palavra "Recorrência" para ficar limpo no banco
+
+  // Normaliza o texto: Remove acentos e joga para minúsculo
+  // Ex: "RECORRÊNCIA Aluguel" -> "recorrencia aluguel"
+  const descSlug = description
+    ? description
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+    : "";
+
+  // Agora buscamos a versão "limpa" das palavras
+  if (descSlug.includes("recorrencia") || descSlug.includes("todo mes") || descSlug.includes("fixa")) {
+    // Limpa a descrição para salvar bonita no banco
     const cleanDesc = description
       .replace(/recorrência/gi, "")
+      .replace(/recorrencia/gi, "") // Remove com e sem acento
       .replace(/todo mês/gi, "")
+      .replace(/todo mes/gi, "")
       .replace(/fixa/gi, "")
       .trim();
 
+    // 1. Cria a Regra
     const { data: recRule, error: recError } = await supabase
       .from("recurring_transactions")
       .insert({
@@ -205,9 +216,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
         amount: Math.abs(Number(amount)),
         category_id: categoryId,
         household_id: householdId,
-        frequency: "monthly", // Assume mensal por padrão
+        frequency: "monthly",
         active: true,
-        next_generation_date: transactionDate, // Data base
+        next_generation_date: transactionDate,
       })
       .select("id")
       .single();
@@ -218,12 +229,11 @@ async function handleCreateTransaction(supabase: any, body: any) {
         headers: corsHeaders,
       });
 
-    // 2. Gerar as Instâncias (Transações) de AGORA até DEZEMBRO
+    // 2. Gera Instâncias (Jan -> Dez)
     const transactions = [];
     const currentYear = new Date().getFullYear();
     let loopDate = new Date(transactionDate);
 
-    // Loop enquanto estiver no mesmo ano
     while (loopDate.getFullYear() === currentYear) {
       transactions.push({
         amount: Math.abs(Number(amount)),
@@ -234,17 +244,16 @@ async function handleCreateTransaction(supabase: any, body: any) {
         created_by_profile_id: userId,
         payment_method_id: account.id,
         payment_method_type: account.type,
-        is_paid: false, // Sempre cria pendente para dar baixa depois
-        recurring_transaction_id: recRule.id, // VINCULA À REGRA!
+        is_paid: false, // FORÇA PENDENTE
+        recurring_transaction_id: recRule.id,
       });
-      // Avança 1 mês
       loopDate.setMonth(loopDate.getMonth() + 1);
     }
 
     if (transactions.length > 0) {
       const { error: batchError } = await supabase.from("transactions").insert(transactions);
       if (batchError)
-        return new Response(JSON.stringify({ error: "Erro ao gerar lote: " + batchError.message }), {
+        return new Response(JSON.stringify({ error: "Erro lote: " + batchError.message }), {
           status: 500,
           headers: corsHeaders,
         });
@@ -253,7 +262,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Recorrência Criada! 🔄\nRegra salva e ${transactions.length} transações geradas até Dezembro.`,
+        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva e ${transactions.length} transações geradas.`,
         recurring: true,
       }),
       { status: 200, headers: corsHeaders },
@@ -276,13 +285,24 @@ async function handleCreateTransaction(supabase: any, body: any) {
 
     let match = null;
     if (pendings) {
-      match = pendings.find((p: any) => Math.abs(p.amount - Number(amount)) < 0.5); // Por valor
+      // Busca valor (tolerância 0.50)
+      match = pendings.find((p: any) => Math.abs(p.amount - Number(amount)) < 0.5);
+
+      // Busca Nome (Insensitive também)
       if (!match && description) {
-        // Por nome
-        const inputDesc = description.toLowerCase();
+        const inputSlug = description
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
         match = pendings.find((p: any) => {
-          const pDesc = p.description ? p.description.toLowerCase() : "";
-          return pDesc.length > 2 && (inputDesc.includes(pDesc) || pDesc.includes(inputDesc));
+          const pSlug = p.description
+            ? p.description
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+            : "";
+          // Verifica se um está contido no outro
+          return pSlug.length > 2 && (inputSlug.includes(pSlug) || pSlug.includes(inputSlug));
         });
       }
     }
@@ -304,7 +324,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
           JSON.stringify({
             success: true,
             transactionId: match.id,
-            message: `Conta '${match.description}' localizada e paga! ✅`,
+            message: `Conta '${match.description}' paga! ✅`,
             matched: true,
             category: { name: categoryName },
             account: { name: account.name },
@@ -314,9 +334,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     }
   }
 
-  // =================================================================================
-  // CRIAÇÃO PADRÃO (Se não for recorrência nova nem baixa)
-  // =================================================================================
+  // CRIAÇÃO PADRÃO
   if (parsedInstallments && parsedInstallments > 1) {
     const groupId = crypto.randomUUID();
     const transactions = [];
