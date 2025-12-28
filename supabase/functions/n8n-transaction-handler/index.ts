@@ -100,7 +100,7 @@ async function handleGetUser(supabase: any, body: any) {
   );
 }
 
-// --- FUNÇÃO PRINCIPAL COM SMART MATCH ---
+// --- FUNÇÃO PRINCIPAL ---
 async function handleCreateTransaction(supabase: any, body: any) {
   const {
     telegramChatId,
@@ -186,10 +186,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
   // =================================================================================
   // 📝 MODO NORMAL
   // =================================================================================
-  const categoryId = await resolveCategory(supabase, householdId, type, categoryName || "Outros");
+  // 🛡️ TRAVA DE SEGURANÇA 1: Identificar a Conta de Pagamento (Itaú, Nubank, etc)
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
 
-  // Fallback de conta
+  // Fallback de conta (Cria Carteira se não existir)
   if (!account) {
     const { data: defaultWallet } = await supabase
       .from("wallets")
@@ -208,21 +208,26 @@ async function handleCreateTransaction(supabase: any, body: any) {
       if (newWa) account = { id: newWa.id, name: newWa.name, type: "wallet" };
     }
   }
-
-  // 🛡️ TRAVA DE SEGURANÇA (Crucial!)
-  if (!account) {
+  if (!account)
     return new Response(JSON.stringify({ error: "Falha crítica: Nenhuma conta encontrada." }), {
       status: 500,
       headers: corsHeaders,
     });
-  }
 
-  // 🕵️‍♂️ SMART MATCH (Lógica Melhorada para Variáveis)
+  // Resolve a Categoria Padrão (será sobrescrita se achar recorrencia)
+  let categoryId = await resolveCategory(supabase, householdId, type, categoryName || "Outros");
+
+  // =================================================================================
+  // 🕵️‍♂️ SMART MATCH SUPERIOR (Busca em Pendentes E Recorrentes)
+  // =================================================================================
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
+  let matchMessage = null;
+  let foundRecurrence = false;
 
-  // Só roda se for Despesa, se for "Paga" e se NÃO for parcelamento novo
+  // Só roda se for Despesa Paga e NÃO for parcelamento novo
   if (type === "expense" && is_paid === true && !parsedInstallments) {
-    // TENTATIVA 1: Busca por VALOR exato (Prioridade alta)
+    // 1. Busca por CONTA PENDENTE (Instância já gerada) - Prioridade Máxima
+    // Tenta Valor Exato primeiro
     let { data: pendingMatch } = await supabase
       .from("transactions")
       .select("id, description, amount, date")
@@ -234,34 +239,29 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .limit(1)
       .maybeSingle();
 
-    // TENTATIVA 2: Se não achou por valor, busca por DESCRIÇÃO parecida (Para conta de luz variável)
-    // Ex: Busca "Luz" e o valor pendente era 1200, mas pagou 1100.
+    // Se não achou por valor, tenta por DESCRIÇÃO (ex: "Luz") no mês atual
     if (!pendingMatch && description && description.length > 3) {
-      const searchKey = description.split(" ")[0]; // Pega a primeira palavra (Ex: "Luz", "Condominio")
-
+      const searchKey = description.split(" ")[0]; // Pega a primeira palavra
       const { data: descMatch } = await supabase
         .from("transactions")
         .select("id, description, amount, date")
         .eq("household_id", householdId)
         .eq("is_paid", false)
         .ilike("description", `%${searchKey}%`)
-        .gte("date", new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()) // Apenas deste mês
+        .gte("date", new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString())
         .order("date", { ascending: true })
         .limit(1)
         .maybeSingle();
-
-      if (descMatch) {
-        pendingMatch = descMatch;
-      }
+      if (descMatch) pendingMatch = descMatch;
     }
 
+    // ACHOU PENDENTE? ATUALIZA E PARA.
     if (pendingMatch) {
-      // ATUALIZA (Paga) a conta existente e ATUALIZA O VALOR para o real pago
       const { error: updateError } = await supabase
         .from("transactions")
         .update({
           is_paid: true,
-          amount: Math.abs(Number(amount)), // <--- AQUI ESTÁ O SEGREDO
+          amount: Math.abs(Number(amount)), // Atualiza valor real
           payment_method_id: account.id,
           payment_method_type: account.type,
           date: transactionDate,
@@ -274,9 +274,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
           JSON.stringify({
             success: true,
             transactionId: pendingMatch.id,
-            message: `Conta '${pendingMatch.description}' atualizada de R$ ${pendingMatch.amount} para R$ ${amount} e Paga! ✅`,
+            message: `Conta '${pendingMatch.description}' de R$ ${pendingMatch.amount} localizada e paga com R$ ${amount}! ✅`,
             matched: true,
-            old_description: pendingMatch.description,
             category: { name: categoryName },
             account: { name: account.name },
           }),
@@ -284,14 +283,39 @@ async function handleCreateTransaction(supabase: any, body: any) {
         );
       }
     }
+
+    // 2. BUSCA POR REGRA DE RECORRÊNCIA (Se não achou pendente)
+    // Isso resolve o caso "Tenho conta recorrente lançada mas não gerou boleto ainda"
+    if (!pendingMatch && description && description.length > 3) {
+      const searchKey = description.split(" ")[0];
+      // Busca na tabela de REGRAS
+      const { data: recurringRule } = await supabase
+        .from("recurring_transactions")
+        .select("id, name, category_id")
+        .eq("household_id", householdId)
+        .ilike("name", `%${searchKey}%`)
+        .limit(1)
+        .maybeSingle();
+
+      if (recurringRule) {
+        // Bingo! Achamos a regra. Vamos usar a categoria dela e avisar o usuário.
+        foundRecurrence = true;
+        matchMessage = `Recorrência '${recurringRule.name}' detectada e registrada! 🔄`;
+        if (recurringRule.category_id) categoryId = recurringRule.category_id;
+        // Nota: Não damos "update" na regra, pois a regra é fixa. Apenas criamos a transação vinculada.
+      }
+    }
   }
 
-  // Se não achou match, cria nova (Parcelamento ou Única)
+  // =================================================================================
+  // CRIAÇÃO (Se não achou pendente para atualizar, cria nova)
+  // =================================================================================
+
+  // Caso Parcelado
   if (parsedInstallments && parsedInstallments > 1) {
     const installmentGroupId = crypto.randomUUID();
     const transactions = [];
     const baseDate = new Date(transactionDate);
-
     for (let i = 0; i < parsedInstallments; i++) {
       const installmentDate = new Date(baseDate);
       installmentDate.setMonth(installmentDate.getMonth() + i);
@@ -311,7 +335,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
         receipt_url: receipt_url || null,
       });
     }
-
     const { data: createdTransactions, error } = await supabase.from("transactions").insert(transactions).select("id");
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
     return new Response(
@@ -324,7 +347,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     );
   }
 
-  // Transação Única
+  // Transação Única (Criada agora, mas pode ter vindo de uma recorrência achada)
   const { data: transaction, error } = await supabase
     .from("transactions")
     .insert({
@@ -348,9 +371,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
     JSON.stringify({
       success: true,
       transactionId: transaction.id,
+      message: matchMessage || null, // Manda a mensagem se achou recorrencia
       category: { name: categoryName },
       account: { name: account.name },
-      matched: false,
+      matched: foundRecurrence,
     }),
     { status: 200, headers: corsHeaders },
   );
