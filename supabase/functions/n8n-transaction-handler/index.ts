@@ -186,7 +186,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Corrigido e Validado)
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (CORRIGIDO: LOOP SEGURO + CAMPOS CERTOS)
   // =================================================================================
 
   const descSlug = description
@@ -211,7 +211,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     const dayOfMonth = startDate.getDate();
     const currentYear = startDate.getFullYear();
 
-    // 1. Cria a Regra (Carimbo) com campos corretos
+    // 1. Cria a Regra (Carimbo)
     const { data: recRule, error: recError } = await supabase
       .from("recurring_transactions")
       .insert({
@@ -220,9 +220,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        type: type, // income ou expense (obrigatório)
+        type: type,
         is_active: true,
-        start_date: transactionDate.split("T")[0],
+        start_date: transactionDate,
         day_of_month: dayOfMonth,
         created_by: userId,
         year: currentYear,
@@ -232,31 +232,30 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .select("id")
       .single();
 
-    if (recError) {
-      console.error("Erro ao criar regra:", recError);
+    if (recError)
       return new Response(JSON.stringify({ error: "Erro ao criar regra: " + recError.message }), {
         status: 500,
         headers: corsHeaders,
       });
-    }
 
-    // 2. Gera Instâncias até DEZEMBRO (do ano atual ou próximo se criado em Nov/Dez)
+    // 2. Gera Instâncias (LOOP SEGURO: NÃO TRAVA O SERVIDOR)
     const transactions = [];
     const generateUntilYear = startDate.getMonth() >= 10 ? currentYear + 1 : currentYear;
-    const endDate = new Date(generateUntilYear, 11, 31);
 
-    let loopDate = new Date(startDate.getFullYear(), startDate.getMonth(), dayOfMonth);
+    // Loop fixo de até 13 meses para evitar erro 546 (Worker Limit)
+    for (let i = 0; i <= 13; i++) {
+      const targetDate = new Date(startDate.getFullYear(), startDate.getMonth() + i, dayOfMonth);
 
-    // Se o dia já passou neste mês, começa do próximo
-    if (loopDate < startDate) {
-      loopDate.setMonth(loopDate.getMonth() + 1);
-    }
+      // Se passou do ano limite, para
+      if (targetDate.getFullYear() > generateUntilYear) break;
 
-    while (loopDate <= endDate) {
+      // Ajuste para fim de mês (ex: 31/02 vira 28/02)
+      if (targetDate.getDate() !== dayOfMonth) targetDate.setDate(0);
+
       transactions.push({
         amount: Math.abs(Number(amount)),
         description: cleanDesc,
-        date: loopDate.toISOString().split("T")[0],
+        date: targetDate.toISOString().split("T")[0],
         category_id: categoryId,
         household_id: householdId,
         created_by_profile_id: userId,
@@ -265,38 +264,29 @@ async function handleCreateTransaction(supabase: any, body: any) {
         is_paid: false,
         recurring_transaction_id: recRule.id,
       });
-
-      loopDate.setMonth(loopDate.getMonth() + 1);
-      // Ajustar para meses com menos dias
-      if (loopDate.getDate() !== dayOfMonth) {
-        loopDate.setDate(0); // Último dia do mês anterior
-      }
     }
 
     if (transactions.length > 0) {
       const { error: batchError } = await supabase.from("transactions").insert(transactions);
-      if (batchError) {
-        console.error("Erro ao criar transações:", batchError);
-        return new Response(JSON.stringify({ error: "Erro ao criar transações: " + batchError.message }), {
+      if (batchError)
+        return new Response(JSON.stringify({ error: "Erro lote: " + batchError.message }), {
           status: 500,
           headers: corsHeaders,
         });
-      }
     }
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Recorrência Criada! 🔄\n"${cleanDesc}" salva.\n${transactions.length} contas lançadas até dez/${generateUntilYear}.`,
+        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva.\n${transactions.length} contas lançadas.`,
         recurring: true,
-        transactionsCreated: transactions.length,
       }),
       { status: 200, headers: corsHeaders },
     );
   }
 
   // =================================================================================
-  // 🕵️‍♂️ MODO SMART MATCH (Baixa de Conta - Fallback)
+  // 🕵️‍♂️ MODO SMART MATCH (Baixa de Conta)
   // =================================================================================
   if (type === "expense" && is_paid === true && !parsedInstallments) {
     const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
