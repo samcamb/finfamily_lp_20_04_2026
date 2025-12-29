@@ -168,7 +168,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     });
   }
 
-  // PREPARAÇÃO NORMAL
+  // PREPARAÇÃO PADRÃO
   let account = await findAccount(supabase, householdId, accountName || "Carteira", userId, firstName);
   if (!account) {
     const { data: defaultWallet } = await supabase
@@ -185,11 +185,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Agora "Insensitive" a Acentos)
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Blindado contra Acentos)
   // =================================================================================
 
-  // Normaliza o texto: Remove acentos e joga para minúsculo
-  // Ex: "RECORRÊNCIA Aluguel" -> "recorrencia aluguel"
+  // Normaliza: "RECORRÊNCIA" -> "recorrencia"
   const descSlug = description
     ? description
         .toLowerCase()
@@ -197,18 +196,19 @@ async function handleCreateTransaction(supabase: any, body: any) {
         .replace(/[\u0300-\u036f]/g, "")
     : "";
 
-  // Agora buscamos a versão "limpa" das palavras
   if (descSlug.includes("recorrencia") || descSlug.includes("todo mes") || descSlug.includes("fixa")) {
-    // Limpa a descrição para salvar bonita no banco
+    // Limpa a descrição visualmente
     const cleanDesc = description
+      .replace(/RECORRENCIA/gi, "")
+      .replace(/recorrencia/gi, "")
       .replace(/recorrência/gi, "")
-      .replace(/recorrencia/gi, "") // Remove com e sem acento
       .replace(/todo mês/gi, "")
-      .replace(/todo mes/gi, "")
+      .replace(/todo dia/gi, "")
       .replace(/fixa/gi, "")
+      .replace(/^\s*-\s*/, "") // Remove traço inicial se sobrar
       .trim();
 
-    // 1. Cria a Regra
+    // 1. Cria a Regra (Carimbo)
     const { data: recRule, error: recError } = await supabase
       .from("recurring_transactions")
       .insert({
@@ -229,10 +229,13 @@ async function handleCreateTransaction(supabase: any, body: any) {
         headers: corsHeaders,
       });
 
-    // 2. Gera Instâncias (Jan -> Dez)
+    // 2. Gera Instâncias de HOJE até DEZEMBRO
     const transactions = [];
     const currentYear = new Date().getFullYear();
     let loopDate = new Date(transactionDate);
+
+    // Garante que o dia do vencimento seja mantido (Ex: todo dia 29)
+    const baseDay = loopDate.getDate();
 
     while (loopDate.getFullYear() === currentYear) {
       transactions.push({
@@ -244,10 +247,14 @@ async function handleCreateTransaction(supabase: any, body: any) {
         created_by_profile_id: userId,
         payment_method_id: account.id,
         payment_method_type: account.type,
-        is_paid: false, // FORÇA PENDENTE
+        is_paid: false, // Força Pendente (Amarelo)
         recurring_transaction_id: recRule.id,
       });
+
+      // Avança mês mantendo o dia
       loopDate.setMonth(loopDate.getMonth() + 1);
+      // Pequena correção para meses sem dia 31 (pula para último dia)
+      if (loopDate.getDate() !== baseDay) loopDate.setDate(0);
     }
 
     if (transactions.length > 0) {
@@ -262,7 +269,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva e ${transactions.length} transações geradas.`,
+        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva.\n${transactions.length} contas lançadas até o fim do ano.`,
         recurring: true,
       }),
       { status: 200, headers: corsHeaders },
@@ -285,11 +292,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
 
     let match = null;
     if (pendings) {
-      // Busca valor (tolerância 0.50)
       match = pendings.find((p: any) => Math.abs(p.amount - Number(amount)) < 0.5);
-
-      // Busca Nome (Insensitive também)
       if (!match && description) {
+        // Match de texto também "sem acento"
         const inputSlug = description
           .toLowerCase()
           .normalize("NFD")
@@ -301,7 +306,6 @@ async function handleCreateTransaction(supabase: any, body: any) {
                 .normalize("NFD")
                 .replace(/[\u0300-\u036f]/g, "")
             : "";
-          // Verifica se um está contido no outro
           return pSlug.length > 2 && (inputSlug.includes(pSlug) || pSlug.includes(inputSlug));
         });
       }
