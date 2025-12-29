@@ -186,7 +186,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Corrigido is_active)
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA
   // =================================================================================
   const descSlug = description
     ? description
@@ -214,7 +214,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        is_active: true, // <--- CORREÇÃO AQUI (Era 'active')
+        // active: true,  <--- REMOVIDO! Vamos deixar o banco usar o DEFAULT
         next_generation_date: transactionDate,
       })
       .select("id")
@@ -271,7 +271,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   // 🕵️‍♂️ MODO SMART MATCH (Fallback)
   // =================================================================================
   if (type === "expense" && is_paid === true && !parsedInstallments) {
-    // Deixamos passar para o create normal se não for mark_paid
+    // fallback match logic if needed
   }
 
   // CRIAÇÃO PADRÃO
