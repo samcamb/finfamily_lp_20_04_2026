@@ -229,9 +229,9 @@ export default function Forecast() {
     }
   };
 
-  const handleSave = (data: CreateRecurringData | UpdateRecurringData) => {
+  const handleSave = (data: CreateRecurringData | UpdateRecurringData, generateTransactions?: boolean, updateFutureTransactions?: boolean) => {
     if ('id' in data) {
-      updateRecurring.mutate(data, {
+      updateRecurring.mutate({ ...data, updateFutureTransactions: updateFutureTransactions ?? true }, {
         onSuccess: () => {
           toast.success('Atualizado com sucesso');
           setDialogOpen(false);
@@ -242,9 +242,12 @@ export default function Forecast() {
         },
       });
     } else {
-      createRecurring.mutate(data, {
-        onSuccess: () => {
-          toast.success('Criado com sucesso');
+      createRecurring.mutate({ data, generateTransactions: generateTransactions ?? true }, {
+        onSuccess: (result) => {
+          const msg = result.transactionsCreated 
+            ? `Criado com sucesso! ${result.transactionsCreated} transações geradas até dezembro.`
+            : 'Criado com sucesso';
+          toast.success(msg);
           setDialogOpen(false);
         },
         onError: () => {
