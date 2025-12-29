@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { format } from 'date-fns';
-import { CalendarIcon, Building2, CreditCard, Wallet } from 'lucide-react';
+import { format, endOfYear, addMonths } from 'date-fns';
+import { CalendarIcon, Building2, CreditCard, Wallet, Users } from 'lucide-react';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Calendar } from '@/components/ui/calendar';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Popover,
   PopoverContent,
@@ -18,16 +19,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { RecurringTransaction, CreateRecurringData, UpdateRecurringData } from '@/hooks/useRecurringTransactions';
 import { useCategories } from '@/hooks/useCategories';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { useMembers } from '@/hooks/useMembers';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface RecurringTransactionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   transaction?: RecurringTransaction | null;
-  onSave: (data: CreateRecurringData | UpdateRecurringData) => void;
+  onSave: (data: CreateRecurringData | UpdateRecurringData, generateTransactions?: boolean, updateFuture?: boolean) => void;
   isLoading?: boolean;
   defaultType?: 'income' | 'expense';
 }
@@ -42,6 +46,8 @@ export function RecurringTransactionDialog({
 }: RecurringTransactionDialogProps) {
   const { categories } = useCategories();
   const { allMethods: paymentMethods } = useAllPaymentMethods();
+  const { members } = useMembers();
+  const { profile } = useAuth();
   
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -53,6 +59,9 @@ export function RecurringTransactionDialog({
   const [paymentMethodId, setPaymentMethodId] = useState<string>('');
   const [startDate, setStartDate] = useState<Date>(new Date());
   const [endDate, setEndDate] = useState<Date | undefined>();
+  const [createdBy, setCreatedBy] = useState<string>('');
+  const [generateTransactions, setGenerateTransactions] = useState(true);
+  const [updateFutureTransactions, setUpdateFutureTransactions] = useState(true);
 
   const isEditing = !!transaction;
 
@@ -68,6 +77,9 @@ export function RecurringTransactionDialog({
       setPaymentMethodId(transaction.payment_method_id || '');
       setStartDate(new Date(transaction.start_date));
       setEndDate(transaction.end_date ? new Date(transaction.end_date) : undefined);
+      setCreatedBy(transaction.created_by || '');
+      setGenerateTransactions(false); // Don't regenerate when editing
+      setUpdateFutureTransactions(true);
     } else {
       setName('');
       setAmount('');
@@ -79,8 +91,11 @@ export function RecurringTransactionDialog({
       setPaymentMethodId('');
       setStartDate(new Date());
       setEndDate(undefined);
+      setCreatedBy(profile?.id || '');
+      setGenerateTransactions(true);
+      setUpdateFutureTransactions(true);
     }
-  }, [transaction, open, defaultType]);
+  }, [transaction, open, defaultType, profile?.id]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,12 +111,13 @@ export function RecurringTransactionDialog({
       payment_method_id: paymentMethodId || null,
       start_date: format(startDate, 'yyyy-MM-dd'),
       end_date: endDate ? format(endDate, 'yyyy-MM-dd') : null,
+      created_by: createdBy || null,
     };
 
     if (isEditing && transaction) {
-      onSave({ id: transaction.id, ...data });
+      onSave({ id: transaction.id, ...data }, false, updateFutureTransactions);
     } else {
-      onSave(data);
+      onSave(data, generateTransactions);
     }
   };
 
@@ -246,6 +262,30 @@ export function RecurringTransactionDialog({
           </Select>
         </div>
 
+        <div className="space-y-2">
+          <Label>Responsável</Label>
+          <Select value={createdBy} onValueChange={setCreatedBy}>
+            <SelectTrigger>
+              <SelectValue placeholder="Selecione o responsável" />
+            </SelectTrigger>
+            <SelectContent>
+              {members.map((member) => (
+                <SelectItem key={member.id} value={member.id}>
+                  <div className="flex items-center gap-2">
+                    <Avatar className="h-5 w-5">
+                      <AvatarImage src={member.avatar_url || undefined} />
+                      <AvatarFallback className="text-xs">
+                        {member.first_name?.charAt(0) || '?'}
+                      </AvatarFallback>
+                    </Avatar>
+                    {member.first_name || 'Sem nome'}
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label>Data Início</Label>
@@ -298,6 +338,39 @@ export function RecurringTransactionDialog({
             </Popover>
           </div>
         </div>
+
+        {/* Options for generating transactions */}
+        {!isEditing && (
+          <div className="flex items-center space-x-2 p-3 rounded-lg bg-muted/50">
+            <Checkbox 
+              id="generateTransactions" 
+              checked={generateTransactions}
+              onCheckedChange={(checked) => setGenerateTransactions(checked === true)}
+            />
+            <label
+              htmlFor="generateTransactions"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+            >
+              Gerar transações até dezembro automaticamente
+            </label>
+          </div>
+        )}
+
+        {isEditing && (
+          <div className="flex items-center space-x-2 p-3 rounded-lg bg-muted/50">
+            <Checkbox 
+              id="updateFuture" 
+              checked={updateFutureTransactions}
+              onCheckedChange={(checked) => setUpdateFutureTransactions(checked === true)}
+            />
+            <label
+              htmlFor="updateFuture"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+            >
+              Atualizar transações futuras não pagas
+            </label>
+          </div>
+        )}
 
         <div className="flex gap-3 pt-4">
           <Button

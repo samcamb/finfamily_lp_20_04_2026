@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 interface TransactionListProps {
   transactions: Transaction[];
@@ -100,8 +101,15 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
               </TableRow>
             </TableHeader>
             <TableBody>
-              {transactions.map((transaction) => (
-                <TableRow key={transaction.id} className={!transaction.is_paid ? 'bg-warning/5' : ''}>
+            {transactions.map((transaction) => (
+                <TableRow 
+                  key={transaction.id} 
+                  className={cn(
+                    !transaction.is_paid ? 'bg-warning/5' : '',
+                    'cursor-pointer hover:bg-muted/50 transition-colors'
+                  )}
+                  onClick={() => onEdit(transaction)}
+                >
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
@@ -187,7 +195,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
                       {transaction.category?.type === 'income' ? '+' : '-'} R$ {Number(transaction.amount).toFixed(2)}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="h-8 w-8">

@@ -182,6 +182,54 @@ export type Database = {
         }
         Relationships: []
       }
+      goal_fund_sources: {
+        Row: {
+          amount: number
+          created_at: string | null
+          goal_id: string
+          household_id: string
+          id: string
+          payment_method_id: string
+          payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at: string | null
+        }
+        Insert: {
+          amount?: number
+          created_at?: string | null
+          goal_id: string
+          household_id: string
+          id?: string
+          payment_method_id: string
+          payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          goal_id?: string
+          household_id?: string
+          id?: string
+          payment_method_id?: string
+          payment_method_type?: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_fund_sources_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "financial_goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_fund_sources_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       households: {
         Row: {
           created_at: string
@@ -369,6 +417,7 @@ export type Database = {
           start_date: string
           type: string
           updated_at: string
+          year: number | null
         }
         Insert: {
           amount: number
@@ -389,6 +438,7 @@ export type Database = {
           start_date?: string
           type: string
           updated_at?: string
+          year?: number | null
         }
         Update: {
           amount?: number
@@ -409,6 +459,7 @@ export type Database = {
           start_date?: string
           type?: string
           updated_at?: string
+          year?: number | null
         }
         Relationships: [
           {
@@ -441,6 +492,7 @@ export type Database = {
             | Database["public"]["Enums"]["payment_method_type"]
             | null
           receipt_url: string | null
+          recurring_transaction_id: string | null
           updated_at: string
         }
         Insert: {
@@ -463,6 +515,7 @@ export type Database = {
             | Database["public"]["Enums"]["payment_method_type"]
             | null
           receipt_url?: string | null
+          recurring_transaction_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -485,6 +538,7 @@ export type Database = {
             | Database["public"]["Enums"]["payment_method_type"]
             | null
           receipt_url?: string | null
+          recurring_transaction_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -507,6 +561,13 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_recurring_transaction_id_fkey"
+            columns: ["recurring_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_transactions"
             referencedColumns: ["id"]
           },
         ]
