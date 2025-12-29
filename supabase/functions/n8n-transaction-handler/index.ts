@@ -186,7 +186,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Corrigido is_active)
   // =================================================================================
   const descSlug = description
     ? description
@@ -214,7 +214,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        is_active: true, // <--- AQUI ESTAVA O ERRO (era 'active')
+        is_active: true, // <--- CORREÇÃO AQUI (Era 'active')
         next_generation_date: transactionDate,
       })
       .select("id")
@@ -270,10 +270,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
   // =================================================================================
   // 🕵️‍♂️ MODO SMART MATCH (Fallback)
   // =================================================================================
-  // Caso a IA não tenha mandado 'mark_paid', mas seja uma despesa paga, o sistema tenta achar match
-  // Isso é apenas segurança extra.
   if (type === "expense" && is_paid === true && !parsedInstallments) {
-    // Mantivemos vazio pois a lógica principal está no handleMarkPaid agora
+    // Deixamos passar para o create normal se não for mark_paid
   }
 
   // CRIAÇÃO PADRÃO
