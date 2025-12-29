@@ -207,7 +207,11 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .replace(/^\s*-\s*/, "")
       .trim();
 
-    // 1. Cria a Regra (Carimbo)
+    const startDate = new Date(transactionDate);
+    const dayOfMonth = startDate.getDate();
+    const currentYear = startDate.getFullYear();
+
+    // 1. Cria a Regra (Carimbo) com campos corretos
     const { data: recRule, error: recError } = await supabase
       .from("recurring_transactions")
       .insert({
@@ -216,29 +220,43 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        is_active: true, // Corrigido de 'active' para 'is_active'
-        next_generation_date: transactionDate,
+        type: type, // income ou expense (obrigatório)
+        is_active: true,
+        start_date: transactionDate.split("T")[0],
+        day_of_month: dayOfMonth,
+        created_by: userId,
+        year: currentYear,
+        payment_method_id: account.id,
+        payment_method_type: account.type,
       })
       .select("id")
       .single();
 
-    if (recError)
+    if (recError) {
+      console.error("Erro ao criar regra:", recError);
       return new Response(JSON.stringify({ error: "Erro ao criar regra: " + recError.message }), {
         status: 500,
         headers: corsHeaders,
       });
+    }
 
-    // 2. Gera Instâncias de HOJE até DEZEMBRO
+    // 2. Gera Instâncias até DEZEMBRO (do ano atual ou próximo se criado em Nov/Dez)
     const transactions = [];
-    const currentYear = new Date().getFullYear();
-    let loopDate = new Date(transactionDate);
-    const baseDay = loopDate.getDate();
+    const generateUntilYear = startDate.getMonth() >= 10 ? currentYear + 1 : currentYear;
+    const endDate = new Date(generateUntilYear, 11, 31);
 
-    while (loopDate.getFullYear() === currentYear) {
+    let loopDate = new Date(startDate.getFullYear(), startDate.getMonth(), dayOfMonth);
+
+    // Se o dia já passou neste mês, começa do próximo
+    if (loopDate < startDate) {
+      loopDate.setMonth(loopDate.getMonth() + 1);
+    }
+
+    while (loopDate <= endDate) {
       transactions.push({
         amount: Math.abs(Number(amount)),
         description: cleanDesc,
-        date: loopDate.toISOString(),
+        date: loopDate.toISOString().split("T")[0],
         category_id: categoryId,
         household_id: householdId,
         created_by_profile_id: userId,
@@ -249,23 +267,29 @@ async function handleCreateTransaction(supabase: any, body: any) {
       });
 
       loopDate.setMonth(loopDate.getMonth() + 1);
-      if (loopDate.getDate() !== baseDay) loopDate.setDate(0);
+      // Ajustar para meses com menos dias
+      if (loopDate.getDate() !== dayOfMonth) {
+        loopDate.setDate(0); // Último dia do mês anterior
+      }
     }
 
     if (transactions.length > 0) {
       const { error: batchError } = await supabase.from("transactions").insert(transactions);
-      if (batchError)
-        return new Response(JSON.stringify({ error: "Erro lote: " + batchError.message }), {
+      if (batchError) {
+        console.error("Erro ao criar transações:", batchError);
+        return new Response(JSON.stringify({ error: "Erro ao criar transações: " + batchError.message }), {
           status: 500,
           headers: corsHeaders,
         });
+      }
     }
 
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva.\n${transactions.length} contas lançadas até o fim do ano.`,
+        message: `Recorrência Criada! 🔄\n"${cleanDesc}" salva.\n${transactions.length} contas lançadas até dez/${generateUntilYear}.`,
         recurring: true,
+        transactionsCreated: transactions.length,
       }),
       { status: 200, headers: corsHeaders },
     );

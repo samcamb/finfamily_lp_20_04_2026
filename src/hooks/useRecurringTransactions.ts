@@ -109,28 +109,30 @@ export function useRecurringTransactions() {
     enabled: !!householdId,
   });
 
-  // Generate transactions for a recurring transaction until end of year
+  // Generate transactions for a recurring transaction until end of year (or next year if Nov/Dec)
   const generateTransactionsForRecurring = async (
     recurringId: string,
     data: CreateRecurringData
   ) => {
-    if (!householdId) return;
+    if (!householdId) return 0;
     
-    const currentYear = new Date().getFullYear();
-    const endOfYearDate = endOfYear(new Date());
     const startDate = data.start_date ? new Date(data.start_date) : new Date();
     const dayOfMonth = data.day_of_month || startDate.getDate();
+    const currentYear = startDate.getFullYear();
+    
+    // Se criar em Nov/Dez, gera até dezembro do próximo ano
+    const generateUntilYear = startDate.getMonth() >= 10 ? currentYear + 1 : currentYear;
+    const endDate = new Date(generateUntilYear, 11, 31); // 31 de dezembro
     
     const transactions: any[] = [];
-    let currentDate = new Date(startDate);
+    let currentDate = new Date(startDate.getFullYear(), startDate.getMonth(), dayOfMonth);
     
-    // Set to the correct day of month
-    currentDate.setDate(dayOfMonth);
+    // Se o dia já passou neste mês, começa do próximo
     if (currentDate < startDate) {
       currentDate = addMonths(currentDate, 1);
     }
     
-    while (currentDate <= endOfYearDate && currentDate.getFullYear() === currentYear) {
+    while (currentDate <= endDate) {
       transactions.push({
         amount: data.amount,
         description: data.name,
@@ -153,7 +155,7 @@ export function useRecurringTransactions() {
       } else if (data.frequency === 'weekly') {
         currentDate = addWeeks(currentDate, 1);
       } else if (data.frequency === 'yearly') {
-        break; // Only one occurrence per year
+        currentDate = addYears(currentDate, 1);
       }
     }
     
@@ -190,9 +192,9 @@ export function useRecurringTransactions() {
 
       if (error) throw error;
       
-      // Generate transactions if requested
+      // Generate transactions if requested (for all frequencies)
       let transactionsCreated = 0;
-      if (generateTransactions && data.frequency === 'monthly') {
+      if (generateTransactions) {
         transactionsCreated = await generateTransactionsForRecurring(result.id, data) || 0;
       }
       
