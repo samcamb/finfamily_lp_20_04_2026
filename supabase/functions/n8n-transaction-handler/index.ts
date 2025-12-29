@@ -186,7 +186,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Corrigido e Validado)
   // =================================================================================
 
   const descSlug = description
@@ -216,7 +216,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        // SEM CAMPO ACTIVE
+        is_active: true, // Corrigido de 'active' para 'is_active'
         next_generation_date: transactionDate,
       })
       .select("id")
