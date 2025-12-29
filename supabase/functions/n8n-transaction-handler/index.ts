@@ -186,8 +186,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (CORRIGIDO: SEM CAMPO ACTIVE)
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (Blindado contra Acentos)
   // =================================================================================
+
+  // Normaliza: "RECORRÊNCIA" -> "recorrencia"
   const descSlug = description
     ? description
         .toLowerCase()
@@ -196,6 +198,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     : "";
 
   if (descSlug.includes("recorrencia") || descSlug.includes("todo mes") || descSlug.includes("fixa")) {
+    // Limpa a descrição visualmente
     const cleanDesc = description
       .replace(/RECORRENCIA/gi, "")
       .replace(/recorrencia/gi, "")
@@ -203,9 +206,10 @@ async function handleCreateTransaction(supabase: any, body: any) {
       .replace(/todo mês/gi, "")
       .replace(/todo dia/gi, "")
       .replace(/fixa/gi, "")
-      .replace(/^\s*-\s*/, "")
+      .replace(/^\s*-\s*/, "") // Remove traço inicial se sobrar
       .trim();
 
+    // 1. Cria a Regra (Carimbo)
     const { data: recRule, error: recError } = await supabase
       .from("recurring_transactions")
       .insert({
@@ -214,7 +218,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        // REMOVI O CAMPO ACTIVE/IS_ACTIVE DAQUI PARA EVITAR O ERRO
+        is_active: true,
         next_generation_date: transactionDate,
       })
       .select("id")
@@ -226,9 +230,12 @@ async function handleCreateTransaction(supabase: any, body: any) {
         headers: corsHeaders,
       });
 
+    // 2. Gera Instâncias de HOJE até DEZEMBRO
     const transactions = [];
     const currentYear = new Date().getFullYear();
     let loopDate = new Date(transactionDate);
+
+    // Garante que o dia do vencimento seja mantido (Ex: todo dia 29)
     const baseDay = loopDate.getDate();
 
     while (loopDate.getFullYear() === currentYear) {
@@ -241,10 +248,13 @@ async function handleCreateTransaction(supabase: any, body: any) {
         created_by_profile_id: userId,
         payment_method_id: account.id,
         payment_method_type: account.type,
-        is_paid: false,
+        is_paid: false, // Força Pendente (Amarelo)
         recurring_transaction_id: recRule.id,
       });
+
+      // Avança mês mantendo o dia
       loopDate.setMonth(loopDate.getMonth() + 1);
+      // Pequena correção para meses sem dia 31 (pula para último dia)
       if (loopDate.getDate() !== baseDay) loopDate.setDate(0);
     }
 
@@ -260,7 +270,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     return new Response(
       JSON.stringify({
         success: true,
-        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva.\n${transactions.length} contas lançadas.`,
+        message: `Recorrência Criada! 🔄\nRegra '${cleanDesc}' salva.\n${transactions.length} contas lançadas até o fim do ano.`,
         recurring: true,
       }),
       { status: 200, headers: corsHeaders },
@@ -268,10 +278,65 @@ async function handleCreateTransaction(supabase: any, body: any) {
   }
 
   // =================================================================================
-  // 🕵️‍♂️ MODO SMART MATCH (Fallback)
+  // 🕵️‍♂️ MODO SMART MATCH (Baixa de Conta)
   // =================================================================================
   if (type === "expense" && is_paid === true && !parsedInstallments) {
-    // fallback match logic if needed
+    const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+    const { data: pendings } = await supabase
+      .from("transactions")
+      .select("id, description, amount, date")
+      .eq("household_id", householdId)
+      .eq("is_paid", false)
+      .gte("date", startOfMonth)
+      .order("date", { ascending: true })
+      .limit(50);
+
+    let match = null;
+    if (pendings) {
+      match = pendings.find((p: any) => Math.abs(p.amount - Number(amount)) < 0.5);
+      if (!match && description) {
+        // Match de texto também "sem acento"
+        const inputSlug = description
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        match = pendings.find((p: any) => {
+          const pSlug = p.description
+            ? p.description
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+            : "";
+          return pSlug.length > 2 && (inputSlug.includes(pSlug) || pSlug.includes(inputSlug));
+        });
+      }
+    }
+
+    if (match) {
+      const { error } = await supabase
+        .from("transactions")
+        .update({
+          is_paid: true,
+          amount: Math.abs(Number(amount)),
+          payment_method_id: account.id,
+          payment_method_type: account.type,
+          date: transactionDate,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", match.id);
+      if (!error)
+        return new Response(
+          JSON.stringify({
+            success: true,
+            transactionId: match.id,
+            message: `Conta '${match.description}' paga! ✅`,
+            matched: true,
+            category: { name: categoryName },
+            account: { name: account.name },
+          }),
+          { status: 200, headers: corsHeaders },
+        );
+    }
   }
 
   // CRIAÇÃO PADRÃO
@@ -341,21 +406,41 @@ async function handleCreateTransaction(supabase: any, body: any) {
 // =================================================================================
 // 💰 MARK PAID - Dar baixa em conta pendente
 // =================================================================================
+// JSON esperado:
+// {
+//   "action": "mark_paid",
+//   "secret": "sua_secret",
+//   "telegramChatId": "123456789",
+//   "description": "conta de luz",    // opcional - busca por descrição similar
+//   "amount": 185.50,                  // opcional - busca por valor próximo
+//   "paidAmount": 180.00,              // opcional - valor real pago (se diferente)
+//   "accountName": "nubank"            // opcional - conta usada para pagamento
+// }
 async function handleMarkPaid(supabase: any, body: any) {
   const { telegramChatId, description, amount, paidAmount, accountName } = body;
 
-  if (!telegramChatId)
+  if (!telegramChatId) {
     return new Response(JSON.stringify({ error: "Missing telegramChatId" }), { status: 400, headers: corsHeaders });
-  if (!description && !amount)
-    return new Response(JSON.stringify({ error: "Informe descrição ou valor" }), { status: 400, headers: corsHeaders });
+  }
 
+  if (!description && !amount) {
+    return new Response(JSON.stringify({ error: "Informe descrição ou valor para encontrar a conta" }), {
+      status: 400,
+      headers: corsHeaders,
+    });
+  }
+
+  // Get user profile
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, household_id, first_name")
     .eq("telegram_chat_id", telegramChatId)
     .maybeSingle();
-  if (!profile?.household_id)
+
+  if (!profile?.household_id) {
     return new Response(JSON.stringify({ error: "Usuário não encontrado" }), { status: 404, headers: corsHeaders });
+  }
+
   const { household_id: householdId, first_name: firstName, id: userId } = profile;
 
   // Find pending transactions
@@ -368,77 +453,137 @@ async function handleMarkPaid(supabase: any, body: any) {
     .order("date", { ascending: true })
     .limit(100);
 
-  if (pendingError)
+  if (pendingError) {
     return new Response(JSON.stringify({ error: pendingError.message }), { status: 500, headers: corsHeaders });
-  if (!pendings || pendings.length === 0)
+  }
+
+  if (!pendings || pendings.length === 0) {
     return new Response(JSON.stringify({ success: false, message: "Nenhuma conta pendente encontrada" }), {
       status: 200,
       headers: corsHeaders,
     });
+  }
 
+  // Filter out credit card transactions (they are paid via invoice)
   const eligiblePendings = pendings.filter((p: any) => p.payment_method_type !== "credit_card");
-  if (eligiblePendings.length === 0)
+
+  if (eligiblePendings.length === 0) {
     return new Response(
-      JSON.stringify({ success: false, message: "Apenas contas de cartão pendentes. Pague a fatura." }),
+      JSON.stringify({
+        success: false,
+        message: "Contas pendentes são de cartão de crédito. Pague via fatura do cartão.",
+      }),
       { status: 200, headers: corsHeaders },
     );
+  }
 
-  // Smart match
+  // Smart match - try to find the best matching transaction
   let match = null;
+
+  // Normalize input description for matching
   const normalizeText = (text: string) =>
     text
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .trim();
+
   const inputDesc = description ? normalizeText(description) : "";
   const inputAmount = amount ? Number(amount) : null;
 
-  // 1. Exact amount
-  if (inputAmount) match = eligiblePendings.find((p: any) => Math.abs(p.amount - inputAmount) < 0.01);
-  // 2. Similar amount
-  if (!match && inputAmount)
-    match = eligiblePendings.find((p: any) => Math.abs(p.amount - inputAmount) <= p.amount * 0.1);
-  // 3. Description match
-  if (!match && inputDesc)
-    match = eligiblePendings.find(
-      (p: any) =>
-        p.description &&
-        (normalizeText(p.description).includes(inputDesc) || inputDesc.includes(normalizeText(p.description))),
-    );
+  // Priority 1: Exact amount match
+  if (inputAmount) {
+    match = eligiblePendings.find((p: any) => Math.abs(p.amount - inputAmount) < 0.01);
+  }
 
-  if (!match) {
-    const list = eligiblePendings
-      .slice(0, 5)
-      .map((p: any) => `- ${p.description}: R$ ${p.amount}`)
-      .join("\n");
-    return new Response(JSON.stringify({ success: false, message: `Conta não encontrada. Pendentes:\n${list}` }), {
-      status: 200,
-      headers: corsHeaders,
+  // Priority 2: Similar amount (within 10%)
+  if (!match && inputAmount) {
+    match = eligiblePendings.find((p: any) => {
+      const diff = Math.abs(p.amount - inputAmount);
+      const tolerance = p.amount * 0.1; // 10% tolerance
+      return diff <= tolerance;
     });
   }
 
-  let account = null;
-  if (accountName) account = await findAccount(supabase, householdId, accountName, userId, firstName);
+  // Priority 3: Description match
+  if (!match && inputDesc) {
+    match = eligiblePendings.find((p: any) => {
+      if (!p.description) return false;
+      const pDesc = normalizeText(p.description);
+      return pDesc.includes(inputDesc) || inputDesc.includes(pDesc);
+    });
+  }
 
-  const updateData: any = { is_paid: true, updated_at: new Date().toISOString() };
+  // Priority 4: Partial description + close amount
+  if (!match && inputDesc && inputAmount) {
+    match = eligiblePendings.find((p: any) => {
+      if (!p.description) return false;
+      const pDesc = normalizeText(p.description);
+      const descMatch = pDesc.includes(inputDesc.slice(0, 4)) || inputDesc.includes(pDesc.slice(0, 4));
+      const amountClose = Math.abs(p.amount - inputAmount) <= inputAmount * 0.3; // 30% tolerance
+      return descMatch && amountClose;
+    });
+  }
+
+  if (!match) {
+    // Return list of pending transactions to help user
+    const pendingList = eligiblePendings
+      .slice(0, 5)
+      .map((p: any) => `- ${p.description || "Sem descrição"}: R$ ${Number(p.amount).toFixed(2)} (${p.date})`)
+      .join("\n");
+
+    return new Response(
+      JSON.stringify({
+        success: false,
+        message: `Conta não encontrada. Pendentes:\n${pendingList}`,
+        pendingCount: eligiblePendings.length,
+      }),
+      { status: 200, headers: corsHeaders },
+    );
+  }
+
+  // Find payment account if specified
+  let account = null;
+  if (accountName) {
+    account = await findAccount(supabase, householdId, accountName, userId, firstName);
+  }
+
+  // Update the transaction
+  const updateData: any = {
+    is_paid: true,
+    updated_at: new Date().toISOString(),
+  };
+
+  // Update amount if different from original (real paid amount)
   const finalAmount = paidAmount ?? inputAmount;
-  if (finalAmount && Math.abs(match.amount - finalAmount) > 0.01) updateData.amount = Math.abs(Number(finalAmount));
+  if (finalAmount && Math.abs(match.amount - finalAmount) > 0.01) {
+    updateData.amount = Math.abs(Number(finalAmount));
+  }
+
+  // Update payment method if account was found
   if (account) {
     updateData.payment_method_id = account.id;
     updateData.payment_method_type = account.type;
   }
 
   const { error: updateError } = await supabase.from("transactions").update(updateData).eq("id", match.id);
-  if (updateError)
+
+  if (updateError) {
     return new Response(JSON.stringify({ error: updateError.message }), { status: 500, headers: corsHeaders });
+  }
+
+  const amountInfo = updateData.amount
+    ? `Valor atualizado: R$ ${Number(updateData.amount).toFixed(2)}`
+    : `Valor: R$ ${Number(match.amount).toFixed(2)}`;
 
   return new Response(
     JSON.stringify({
       success: true,
       transactionId: match.id,
-      message: `✅ Conta paga!\n${match.description}\n${updateData.amount ? "Valor ajustado: " + updateData.amount : ""}`,
-      account: account?.name,
+      message: `✅ Conta paga!\n${match.description || "Transação"}\n${amountInfo}`,
+      originalAmount: match.amount,
+      paidAmount: updateData.amount || match.amount,
+      account: account?.name || null,
     }),
     { status: 200, headers: corsHeaders },
   );
