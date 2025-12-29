@@ -186,7 +186,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
   const parsedInstallments = installment_total ? parseInt(installment_total) : null;
 
   // =================================================================================
-  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA
+  // 🔄 MODO CRIAÇÃO DE RECORRÊNCIA (CORRIGIDO: SEM CAMPO ACTIVE)
   // =================================================================================
   const descSlug = description
     ? description
@@ -214,7 +214,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
         category_id: categoryId,
         household_id: householdId,
         frequency: "monthly",
-        // active: true,  <--- REMOVIDO! Vamos deixar o banco usar o DEFAULT
+        // REMOVI O CAMPO ACTIVE/IS_ACTIVE DAQUI PARA EVITAR O ERRO
         next_generation_date: transactionDate,
       })
       .select("id")
