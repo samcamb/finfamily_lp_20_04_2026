@@ -268,6 +268,83 @@ export function useRecurringTransactions() {
     },
   });
 
+  // Copy recurring transactions to next year
+  const copyToNextYear = useMutation({
+    mutationFn: async ({
+      transactionIds,
+      targetYear,
+      adjustmentPercent = 0,
+    }: {
+      transactionIds: string[];
+      targetYear: number;
+      adjustmentPercent?: number;
+    }) => {
+      if (!householdId) throw new Error('No household');
+      
+      const transactions = recurringQuery.data ?? [];
+      const toCopy = transactions.filter(t => transactionIds.includes(t.id));
+      
+      if (toCopy.length === 0) throw new Error('No transactions to copy');
+
+      const multiplier = 1 + adjustmentPercent / 100;
+      
+      const newTransactions = toCopy.map(t => ({
+        name: t.name,
+        amount: Math.round(t.amount * multiplier * 100) / 100, // Round to 2 decimals
+        type: t.type,
+        frequency: t.frequency,
+        day_of_month: t.day_of_month,
+        category_id: t.category_id,
+        payment_method_type: t.payment_method_type,
+        payment_method_id: t.payment_method_id,
+        start_date: format(new Date(targetYear, 0, 1), 'yyyy-MM-dd'),
+        end_date: null,
+        is_active: true,
+        household_id: householdId,
+        created_by: t.created_by,
+        year: targetYear,
+      }));
+
+      const { data, error } = await supabase
+        .from('recurring_transactions')
+        .insert(newTransactions)
+        .select();
+
+      if (error) throw error;
+
+      // Generate transactions for each new recurring
+      let totalTransactionsCreated = 0;
+      for (const newRec of data) {
+        const original = toCopy.find(t => t.name === newRec.name);
+        if (original) {
+          const count = await generateTransactionsForRecurring(newRec.id, {
+            name: newRec.name,
+            amount: newRec.amount,
+            type: newRec.type as 'income' | 'expense',
+            frequency: newRec.frequency as 'monthly' | 'weekly' | 'yearly',
+            day_of_month: newRec.day_of_month,
+            category_id: newRec.category_id,
+            payment_method_type: newRec.payment_method_type as any,
+            payment_method_id: newRec.payment_method_id,
+            start_date: newRec.start_date,
+            created_by: newRec.created_by,
+          });
+          totalTransactionsCreated += count || 0;
+        }
+      }
+
+      return { 
+        copiedCount: data.length, 
+        transactionsCreated: totalTransactionsCreated 
+      };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['future-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    },
+  });
+
   // Generate forecast for the next N months
   const generateForecast = (months: number = 12, initialBalance: number = 0): MonthlyForecast[] => {
     const transactions = recurringQuery.data ?? [];
@@ -359,6 +436,7 @@ export function useRecurringTransactions() {
     createRecurring,
     updateRecurring,
     deleteRecurring,
+    copyToNextYear,
     generateForecast,
   };
 }
