@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAllPaymentMethods } from './usePaymentMethods';
-import { addMonths, startOfMonth, endOfMonth, format, subMonths } from 'date-fns';
+import { addMonths, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
-interface CreditCardInvoice {
+export interface CreditCardInvoice {
   cardId: string;
   cardName: string;
   closingDay: number;
@@ -28,6 +28,7 @@ interface CreditCardInvoice {
     installment_number?: number | null;
     installment_total?: number | null;
     is_paid: boolean;
+    created_by_profile_id?: string | null; // <--- NOVO CAMPO
   }[];
   total: number;
   isOpen: boolean;
@@ -50,13 +51,10 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
         const closingDay = card.closing_day || 1;
         const dueDay = card.due_day || 10;
 
-        // Calculate invoice period based on closing day
-        // If closing day is 15, invoice covers from 16th of previous month to 15th of current month
         let periodStart: Date;
         let periodEnd: Date;
 
         if (targetMonth.getDate() <= closingDay) {
-          // We're before closing, so we're looking at the previous cycle
           periodStart = new Date(targetMonth.getFullYear(), targetMonth.getMonth() - 1, closingDay + 1);
           periodEnd = new Date(targetMonth.getFullYear(), targetMonth.getMonth(), closingDay);
         } else {
@@ -64,15 +62,14 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           periodEnd = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, closingDay);
         }
 
-        // Due date is in the month after closing
         const dueDate = new Date(periodEnd.getFullYear(), periodEnd.getMonth() + 1, dueDay);
 
-        // Fetch transactions for this card within the period
+        // Fetch transactions inclueindo created_by_profile_id
         const { data: transactions } = await supabase
           .from('transactions')
           .select(`
             id, amount, description, date, is_paid,
-            installment_number, installment_total,
+            installment_number, installment_total, created_by_profile_id,
             category:categories(name, icon)
           `)
           .eq('household_id', profile.household_id)
