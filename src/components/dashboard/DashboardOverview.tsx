@@ -1,33 +1,63 @@
-import { Link } from 'react-router-dom';
-import { KPICard } from '@/components/ui/kpi-card';
-import { EmptyState } from '@/components/EmptyState';
-import { CategoryPieChart } from '@/components/charts/CategoryPieChart';
-import { MonthlyEvolutionChart } from '@/components/charts/MonthlyEvolutionChart';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard, Clock, ArrowRight } from 'lucide-react';
-import { Transaction } from '@/hooks/useTransactions';
-import { Member } from '@/hooks/useMembers';
+import { Link } from "react-router-dom";
+import { KPICard } from "@/components/ui/kpi-card";
+import { EmptyState } from "@/components/EmptyState";
+import { CategoryPieChart } from "@/components/charts/CategoryPieChart";
+import { MonthlyEvolutionChart } from "@/components/charts/MonthlyEvolutionChart";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard, Clock, ArrowRight } from "lucide-react";
+import { Transaction } from "@/hooks/useTransactions";
+import { Member } from "@/hooks/useMembers";
 
-// Em src/components/dashboard/DashboardOverview.tsx
-
-// ... (imports)
+interface DashboardOverviewProps {
+  transactions: Transaction[];
+  allTransactions: Transaction[];
+  summary: { income: number; expense: number; balance: number };
+  isLoading: boolean;
+  totalBankBalance: number;
+  totalWalletBalance: number;
+  totalAvailableCredit: number;
+  pendingTransactions: any[];
+  totalPending: number;
+  pendingCount: number;
+  members: Member[];
+}
 
 export function DashboardOverview({
-  // ... (props)
+  transactions,
+  allTransactions,
+  summary,
+  isLoading,
+  totalBankBalance,
+  totalWalletBalance,
+  totalAvailableCredit,
+  pendingTransactions,
   totalPending,
   pendingCount,
-  // ...
+  members,
 }: DashboardOverviewProps) {
-
-  // ...
+  const getMemberName = (profileId: string | null) => {
+    if (!profileId) return null;
+    const member = members.find((m) => m.id === profileId);
+    return member;
+  };
 
   return (
     <div className="space-y-6">
-      {/* ... KPIs ... */}
+      {/* KPIs - Period Summary */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <KPICard title="Receitas" value={summary.income} icon={TrendingUp} variant="success" />
+        <KPICard title="Despesas" value={summary.expense} icon={TrendingDown} variant="destructive" />
+        <KPICard
+          title="Saldo"
+          value={summary.balance}
+          icon={Wallet}
+          variant={summary.balance >= 0 ? "success" : "destructive"}
+        />
+      </div>
 
-      {/* Pending Bills Card Melhorado */}
+      {/* Pending Bills Card (Unificado: Boletos + Faturas) */}
       {totalPending > 0 && (
         <Card className="border-warning/30 bg-warning/5">
           <CardContent className="pt-6">
@@ -39,24 +69,136 @@ export function DashboardOverview({
                 <div>
                   <p className="text-sm text-muted-foreground">Total a Pagar (Boletos + Faturas)</p>
                   <p className="text-xl font-bold text-warning">R$ {totalPending.toFixed(2)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {pendingCount} compromissos pendentes
-                  </p>
+                  <p className="text-xs text-muted-foreground">{pendingCount} compromissos pendentes</p>
                 </div>
               </div>
               <Button variant="outline" size="sm" asChild>
-                {/* Redireciona para a aba detalhada de contas */}
-                {/* Nota: Você precisará ajustar a navegação ou usar um onClick para mudar a Tab se estiver na mesma página */}
-                <Link to="/dashboard?tab=bills"> 
-                  Detalhes
+                {/* Redireciona para a aba detalhada */}
+                <Link to="/dashboard?tab=bills">
+                  Ver detalhes
                   <ArrowRight className="h-4 w-4 ml-1" />
                 </Link>
               </Button>
             </div>
-            
-            {/* Opcional: Uma barra de progresso visual aqui ficaria ótima */}
           </CardContent>
         </Card>
       )}
 
-      {/* ... Resto do componente ... */}
+      {/* Account Balances */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <Card className="p-0">
+          <CardContent className="p-3 sm:pt-6 sm:px-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-primary/10">
+                <Building2 className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+              </div>
+              <div className="text-center sm:text-left">
+                <p className="text-[10px] sm:text-sm text-muted-foreground">Bancos</p>
+                <p className="text-sm sm:text-xl font-bold">R$ {totalBankBalance.toFixed(0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="p-0">
+          <CardContent className="p-3 sm:pt-6 sm:px-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-success/10">
+                <Wallet className="h-4 w-4 sm:h-5 sm:w-5 text-success" />
+              </div>
+              <div className="text-center sm:text-left">
+                <p className="text-[10px] sm:text-sm text-muted-foreground">Carteiras</p>
+                <p className="text-sm sm:text-xl font-bold">R$ {totalWalletBalance.toFixed(0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="p-0">
+          <CardContent className="p-3 sm:pt-6 sm:px-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-warning/10">
+                <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 text-warning" />
+              </div>
+              <div className="text-center sm:text-left">
+                <p className="text-[10px] sm:text-sm text-muted-foreground">Limite</p>
+                <p className="text-sm sm:text-xl font-bold">R$ {totalAvailableCredit.toFixed(0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Section */}
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-2 px-3 sm:px-6">
+            <CardTitle className="text-sm sm:text-base font-medium">Despesas por Categoria</CardTitle>
+          </CardHeader>
+          <CardContent className="px-2 sm:px-6">
+            <CategoryPieChart transactions={transactions} type="expense" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2 px-3 sm:px-6">
+            <CardTitle className="text-sm sm:text-base font-medium">Receitas por Categoria</CardTitle>
+          </CardHeader>
+          <CardContent className="px-2 sm:px-6">
+            <CategoryPieChart transactions={transactions} type="income" />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-medium">Evolução Mensal (últimos 6 meses)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <MonthlyEvolutionChart transactions={allTransactions} />
+        </CardContent>
+      </Card>
+
+      {transactions.length === 0 && !isLoading ? (
+        <EmptyState />
+      ) : (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium">Últimas Transações</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {transactions.slice(0, 5).map((t) => {
+                const member = getMemberName(t.created_by_profile_id);
+                return (
+                  <div key={t.id} className="flex items-center justify-between py-2 border-b last:border-0">
+                    <div className="flex items-center gap-3">
+                      {member && (
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={member.avatar_url || undefined} />
+                          <AvatarFallback className="text-xs">{member.first_name?.charAt(0) || "?"}</AvatarFallback>
+                        </Avatar>
+                      )}
+                      <div>
+                        <p className="font-medium">{t.description || t.category?.name || "Transação"}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {new Date(t.date).toLocaleDateString("pt-BR")}
+                          {member && ` • ${member.first_name}`}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={
+                        t.category?.type === "income" ? "text-success font-semibold" : "text-destructive font-semibold"
+                      }
+                    >
+                      {t.category?.type === "income" ? "+" : "-"} R$ {Number(t.amount).toFixed(2)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
