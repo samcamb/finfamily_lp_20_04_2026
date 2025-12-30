@@ -1,32 +1,3 @@
-// Sugestão para o topo do DashboardBills.tsx
-
-const totalzao = totalBills + totalInvoices;
-
-return (
-  <div className="space-y-6">
-    {/* Card de Destaque Unificado */}
-    <Card className="bg-slate-900 text-white border-none">
-      {" "}
-      {/* Estilo destaque escuro */}
-      <CardContent className="pt-6">
-        <div className="text-center sm:text-left sm:flex sm:justify-between sm:items-center">
-          <div>
-            <p className="text-slate-300 text-sm">Total Comprometido</p>
-            <h2 className="text-3xl font-bold mt-1">R$ {totalzao.toFixed(2)}</h2>
-          </div>
-          <div className="mt-4 sm:mt-0">
-            <Button variant="secondary" size="sm">
-              Pagar Faturas
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-
-    {/* ... (Resto dos cards existentes de Membros, Boletos e Cartões) ... */}
-  </div>
-);
-
 import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { FileText, CreditCard, RefreshCw, ArrowRight, Check, Calendar, User } from "lucide-react";
+import { FileText, CreditCard, RefreshCw, ArrowRight, Check, Calendar, User, Wallet } from "lucide-react";
 import { format, isBefore, isToday, addDays, isWithinInterval, parseISO, setDate } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
@@ -131,37 +102,7 @@ export function DashboardBills({
     return bills;
   }, [pendingTransactions, selectedMemberId, startDate, endDate]);
 
-  // Filter recurring transactions by member and calculate next occurrence in period
-  const upcomingRecurringBills = useMemo(() => {
-    let recurring = recurringTransactions.filter((r) => r.type === "expense" && r.is_active !== false);
-
-    if (selectedMemberId !== "all") {
-      recurring = recurring.filter((r) => r.created_by === selectedMemberId);
-    }
-
-    // If we have a date range, calculate the recurring bills that fall within it
-    if (startDate && endDate) {
-      const start = parseISO(startDate);
-      const end = parseISO(endDate);
-
-      return recurring
-        .map((r) => {
-          // For monthly recurring, check if day_of_month falls within period
-          if (r.frequency === "monthly" && r.day_of_month) {
-            const nextDate = setDate(start, r.day_of_month);
-            if (isWithinInterval(nextDate, { start, end })) {
-              return { ...r, nextDate };
-            }
-          }
-          return { ...r, nextDate: null };
-        })
-        .filter((r) => r.nextDate !== null);
-    }
-
-    return recurring.map((r) => ({ ...r, nextDate: null }));
-  }, [recurringTransactions, selectedMemberId, startDate, endDate]);
-
-  // Filter recurring transactions for display (without date calculation)
+  // Filter recurring transactions
   const filteredRecurring = useMemo(() => {
     let recurring = recurringTransactions.filter((r) => r.type === "expense");
 
@@ -172,8 +113,12 @@ export function DashboardBills({
     return recurring;
   }, [recurringTransactions, selectedMemberId]);
 
+  // CALCULA TOTAIS
   const totalBills = billsPending.reduce((sum, t) => sum + Number(t.amount), 0);
   const totalInvoices = creditCardInvoices.reduce((sum, inv) => sum + inv.total, 0);
+
+  // O "TOTALZÃO" (Soma de tudo)
+  const totalComprometido = totalBills + totalInvoices;
 
   const handleMarkAsPaid = async (transactionId: string) => {
     setMarkingPaid(transactionId);
@@ -216,7 +161,29 @@ export function DashboardBills({
 
   return (
     <div className="space-y-6">
-      {/* Member Filter */}
+      {/* 1. CARD DESTAQUE: TOTAL COMPROMETIDO */}
+      <Card className="bg-primary text-primary-foreground border-none">
+        <CardContent className="pt-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-foreground/20">
+                <Wallet className="h-6 w-6 text-primary-foreground" />
+              </div>
+              <div>
+                <p className="text-primary-foreground/80 text-sm font-medium">Total Comprometido</p>
+                <h2 className="text-3xl font-bold mt-1">R$ {totalComprometido.toFixed(2)}</h2>
+                <p className="text-xs text-primary-foreground/60">Soma de Boletos e Faturas</p>
+              </div>
+            </div>
+            {/* Opcional: Botão de ação rápida */}
+            {/* <Button variant="secondary" className="w-full sm:w-auto">
+              Ver Análise
+            </Button> */}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 2. FILTRO DE MEMBROS */}
       <Card>
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
@@ -245,7 +212,7 @@ export function DashboardBills({
         </CardContent>
       </Card>
 
-      {/* Summary Cards */}
+      {/* 3. RESUMO DIVIDIDO (BOLETOS vs CARTÕES) */}
       <div className="grid grid-cols-2 gap-4">
         <Card>
           <CardContent className="pt-6">
@@ -278,7 +245,7 @@ export function DashboardBills({
         </Card>
       </div>
 
-      {/* Pending Bills (Non-Credit Card) */}
+      {/* 4. LISTA DE BOLETOS */}
       <Card>
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
@@ -338,7 +305,7 @@ export function DashboardBills({
         </CardContent>
       </Card>
 
-      {/* Credit Card Invoices - Only show when viewing all members */}
+      {/* 5. LISTA DE FATURAS (Apenas na visão geral) */}
       {selectedMemberId === "all" && (
         <Card>
           <CardHeader className="pb-2">
@@ -389,7 +356,7 @@ export function DashboardBills({
         </Card>
       )}
 
-      {/* Recurring Expenses */}
+      {/* 6. RECORRÊNCIA */}
       <Card>
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
