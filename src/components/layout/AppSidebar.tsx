@@ -3,7 +3,6 @@ import {
   Receipt, 
   Settings, 
   LogOut,
-  Wallet,
   Target,
   TrendingUp,
   CreditCard
@@ -26,6 +25,7 @@ import { AvatarWithStatus } from '@/components/ui/avatar-with-status';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import finFamilyLogo from '@/assets/FinFamily_logo_quadrado.png';
 
 const mainNavItems = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard },
@@ -51,8 +51,8 @@ export function AppSidebar() {
           "flex items-center gap-3",
           collapsed && "justify-center"
         )}>
-          <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0">
-            <Wallet className="h-5 w-5 text-primary-foreground" />
+          <div className="h-9 w-9 rounded-xl overflow-hidden flex-shrink-0">
+            <img src={finFamilyLogo} alt="FinFamily" className="h-full w-full object-cover" />
           </div>
           {!collapsed && (
             <div className="flex flex-col">
