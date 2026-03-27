@@ -3,7 +3,6 @@ import {
   Receipt, 
   Settings, 
   LogOut,
-  Wallet,
   Target,
   TrendingUp,
   CreditCard
