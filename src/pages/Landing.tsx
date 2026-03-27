@@ -605,7 +605,7 @@ function CommandCenterSection() {
                 <div className="w-3 h-3 rounded-full bg-[#28c840]"></div>
                 <div className="ml-4 flex-1 bg-[#1a2744] rounded-md h-6 max-w-xs flex items-center px-3 gap-2">
                   <div className="w-2 h-2 rounded-full bg-[#d4af50]/50"></div>
-                  <div className="text-[10px] text-slate-500 font-mono">app.finfamily.com.br/dashboard</div>
+                  <div className="text-[10px] text-slate-500 font-mono">https://finfamily.lezz.pro/dashboard</div>
                 </div>
               </div>
 
