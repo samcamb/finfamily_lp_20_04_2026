@@ -165,6 +165,42 @@ export default function Admin() {
     toast({ title: 'Código copiado!' });
   };
 
+  const createUser = async () => {
+    if (!newUserEmail.trim() || !newUserPassword.trim() || !newUserHousehold) return;
+    setCreatingUser(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-list-users', {
+        body: {
+          action: 'create_user',
+          email: newUserEmail.trim(),
+          password: newUserPassword,
+          first_name: newUserName.trim(),
+          household_id: newUserHousehold,
+          role: newUserRole,
+        },
+      });
+      if (error) throw error;
+      setCreatedUser({ email: newUserEmail.trim(), password: newUserPassword });
+      toast({ title: 'Conta criada com sucesso!' });
+      fetchData();
+    } catch (err: any) {
+      toast({ title: 'Erro ao criar conta', description: err.message, variant: 'destructive' });
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleCloseCreateUserDialog = () => {
+    setNewUserName('');
+    setNewUserEmail('');
+    setNewUserPassword('');
+    setNewUserHousehold('');
+    setNewUserRole('parent');
+    setCreatedUser(null);
+    setShowPassword(false);
+    setCreateUserOpen(false);
+  };
+
   const getProfileForUser = (userId: string) => profiles.find(p => p.id === userId);
   const getHouseholdName = (householdId: string | null) => {
     if (!householdId) return '—';
