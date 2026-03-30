@@ -162,8 +162,8 @@ function HeroSection() {
             <PhoneMockup>
               <TelegramChat
                 messages={[
-                  { type: "audio", time: "14:23", text: "🎙 Paguei escola, R$ 3.000", align: "right" },
-                  { type: "ai", time: "14:23", align: "left" },
+                  { type: "photo", time: "14:45", text: "foto_recibo.jpg", align: "right" },
+                  { type: "ocr", time: "14:45", align: "left" },
                 ]}
               />
             </PhoneMockup>
