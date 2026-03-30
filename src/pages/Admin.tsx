@@ -59,6 +59,17 @@ export default function Admin() {
   const [createdInviteCode, setCreatedInviteCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Create User dialog state
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserHousehold, setNewUserHousehold] = useState('');
+  const [newUserRole, setNewUserRole] = useState('parent');
+  const [showPassword, setShowPassword] = useState(false);
+  const [createdUser, setCreatedUser] = useState<{ email: string; password: string } | null>(null);
+
   useEffect(() => {
     if (!authLoading && (!user || user.email !== ADMIN_EMAIL)) {
       navigate('/dashboard');
