@@ -225,7 +225,7 @@ export default function Admin() {
                   <Users className="inline h-5 w-5 mr-2 text-[#d4af50]" />
                   Famílias
                 </h2>
-                <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+                <Dialog open={createDialogOpen} onOpenChange={(open) => { if (!open) handleCloseCreateDialog(); else setCreateDialogOpen(true); }}>
                   <DialogTrigger asChild>
                     <Button className="bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]">
                       <Plus className="h-4 w-4 mr-2" /> Nova Família
@@ -233,39 +233,77 @@ export default function Admin() {
                   </DialogTrigger>
                   <DialogContent className="bg-[#0d1829] border-white/10 text-white">
                     <DialogHeader>
-                      <DialogTitle className="text-white">Criar Nova Família</DialogTitle>
+                      <DialogTitle className="text-white">
+                        {createdInviteCode ? 'Família Criada!' : 'Criar Nova Família'}
+                      </DialogTitle>
                     </DialogHeader>
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Nome</Label>
-                        <Input
-                          value={newHouseholdName}
-                          onChange={(e) => setNewHouseholdName(e.target.value)}
-                          placeholder="Ex: Família Silva"
-                          className="bg-white/5 border-white/10 text-white"
-                        />
+
+                    {createdInviteCode ? (
+                      <div className="space-y-4">
+                        <div className="p-4 rounded-lg bg-white/5 border border-[#d4af50]/20 text-center">
+                          <p className="text-sm text-slate-400 mb-2">Código do convite</p>
+                          <p className="text-3xl font-mono font-bold tracking-wider text-[#d4af50]">{createdInviteCode}</p>
+                          <p className="text-xs text-slate-400 mt-2">
+                            Válido por 30 dias • Para: {newHouseholdEmail}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button onClick={handleCopyCode} variant="outline" className="flex-1 border-white/10 text-white hover:bg-white/5">
+                            {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
+                            {copied ? 'Copiado!' : 'Copiar Código'}
+                          </Button>
+                          <Button onClick={handleCloseCreateDialog} className="bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]">
+                            Fechar
+                          </Button>
+                        </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Plano</Label>
-                        <Select value={newHouseholdPlan} onValueChange={setNewHouseholdPlan}>
-                          <SelectTrigger className="bg-white/5 border-white/10 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="bg-[#0d1829] border-white/10">
-                            <SelectItem value="free">Free</SelectItem>
-                            <SelectItem value="pro">Pro</SelectItem>
-                          </SelectContent>
-                        </Select>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Nome da Família</Label>
+                          <Input
+                            value={newHouseholdName}
+                            onChange={(e) => setNewHouseholdName(e.target.value)}
+                            placeholder="Ex: Família Silva"
+                            className="bg-white/5 border-white/10 text-white"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Email do responsável</Label>
+                          <div className="relative">
+                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                            <Input
+                              value={newHouseholdEmail}
+                              onChange={(e) => setNewHouseholdEmail(e.target.value)}
+                              type="email"
+                              placeholder="pai@email.com"
+                              className="bg-white/5 border-white/10 text-white pl-10"
+                            />
+                          </div>
+                          <p className="text-xs text-slate-500">Opcional. Se informado, um código de convite será gerado.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Plano</Label>
+                          <Select value={newHouseholdPlan} onValueChange={setNewHouseholdPlan}>
+                            <SelectTrigger className="bg-white/5 border-white/10 text-white">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-[#0d1829] border-white/10">
+                              <SelectItem value="free">Free</SelectItem>
+                              <SelectItem value="pro">Pro</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button
+                          onClick={createHousehold}
+                          disabled={creating}
+                          className="w-full bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]"
+                        >
+                          {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                          Criar Família
+                        </Button>
                       </div>
-                      <Button
-                        onClick={createHousehold}
-                        disabled={creating}
-                        className="w-full bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]"
-                      >
-                        {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Criar
-                      </Button>
-                    </div>
+                    )}
                   </DialogContent>
                 </Dialog>
               </div>
