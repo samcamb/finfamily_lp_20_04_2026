@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft } from 'lucide-react';
+import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft, Copy, Mail } from 'lucide-react';
 import finFamilyLogo from '@/assets/FinFamily_logo_horizontal.png';
 
 const ADMIN_EMAIL = 'samucambui@gmail.com';

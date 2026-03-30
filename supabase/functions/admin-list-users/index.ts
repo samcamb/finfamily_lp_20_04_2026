@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create_household") {
-      const { name, plan_tier } = body;
+      const { name, plan_tier, email } = body;
       if (!name) {
         return new Response(JSON.stringify({ error: "name required" }), {
           status: 400,
@@ -111,7 +111,28 @@ Deno.serve(async (req) => {
         .single();
       if (error) throw error;
 
-      return new Response(JSON.stringify({ household: data }), {
+      let invite_code = null;
+      if (email) {
+        const code = Array.from(crypto.getRandomValues(new Uint8Array(4)))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("")
+          .toUpperCase();
+
+        const expires_at = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+        const { error: inviteErr } = await adminClient.from("invites").insert({
+          email,
+          code,
+          household_id: data.id,
+          invited_by: user.id,
+          status: "pending",
+          expires_at,
+        });
+        if (inviteErr) throw inviteErr;
+        invite_code = code;
+      }
+
+      return new Response(JSON.stringify({ household: data, invite_code }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
