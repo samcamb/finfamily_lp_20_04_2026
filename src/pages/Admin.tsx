@@ -414,10 +414,129 @@ export default function Admin() {
 
             {/* Users */}
             <section>
-              <h2 className="text-xl font-bold mb-4" style={{ fontFamily: "'Playfair Display', serif" }}>
-                <Shield className="inline h-5 w-5 mr-2 text-[#d4af50]" />
-                Usuários
-              </h2>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-bold" style={{ fontFamily: "'Playfair Display', serif" }}>
+                  <Shield className="inline h-5 w-5 mr-2 text-[#d4af50]" />
+                  Usuários
+                </h2>
+                <Dialog open={createUserOpen} onOpenChange={(open) => { if (!open) handleCloseCreateUserDialog(); else setCreateUserOpen(true); }}>
+                  <DialogTrigger asChild>
+                    <Button className="bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]">
+                      <UserPlus className="h-4 w-4 mr-2" /> Criar Conta
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="bg-[#0d1829] border-white/10 text-white">
+                    <DialogHeader>
+                      <DialogTitle className="text-white">
+                        {createdUser ? 'Conta Criada!' : 'Criar Conta de Cliente'}
+                      </DialogTitle>
+                    </DialogHeader>
+
+                    {createdUser ? (
+                      <div className="space-y-4">
+                        <div className="p-4 rounded-lg bg-white/5 border border-emerald-500/20 text-center space-y-3">
+                          <div className="flex items-center justify-center gap-2 text-emerald-400">
+                            <Check className="h-5 w-5" />
+                            <span className="font-semibold">Conta criada com sucesso!</span>
+                          </div>
+                          <div className="text-left space-y-2">
+                            <div>
+                              <p className="text-xs text-slate-400">Email</p>
+                              <p className="text-white font-mono">{createdUser.email}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-slate-400">Senha</p>
+                              <p className="text-white font-mono">{createdUser.password}</p>
+                            </div>
+                          </div>
+                        </div>
+                        <p className="text-xs text-slate-400 text-center">
+                          O cliente já pode fazer login em /auth com essas credenciais.
+                        </p>
+                        <Button onClick={handleCloseCreateUserDialog} className="w-full bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]">
+                          Fechar
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Nome</Label>
+                          <Input
+                            value={newUserName}
+                            onChange={(e) => setNewUserName(e.target.value)}
+                            placeholder="Nome do cliente"
+                            className="bg-white/5 border-white/10 text-white"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Email</Label>
+                          <Input
+                            value={newUserEmail}
+                            onChange={(e) => setNewUserEmail(e.target.value)}
+                            type="email"
+                            placeholder="cliente@email.com"
+                            className="bg-white/5 border-white/10 text-white"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Senha</Label>
+                          <div className="relative">
+                            <Input
+                              value={newUserPassword}
+                              onChange={(e) => setNewUserPassword(e.target.value)}
+                              type={showPassword ? 'text' : 'password'}
+                              placeholder="Senha inicial"
+                              className="bg-white/5 border-white/10 text-white pr-10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                            >
+                              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Família</Label>
+                          <Select value={newUserHousehold} onValueChange={setNewUserHousehold}>
+                            <SelectTrigger className="bg-white/5 border-white/10 text-white">
+                              <SelectValue placeholder="Selecionar família" />
+                            </SelectTrigger>
+                            <SelectContent className="bg-[#0d1829] border-white/10">
+                              {households.map((h) => (
+                                <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-slate-300">Papel</Label>
+                          <Select value={newUserRole} onValueChange={setNewUserRole}>
+                            <SelectTrigger className="bg-white/5 border-white/10 text-white">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-[#0d1829] border-white/10">
+                              <SelectItem value="admin">Admin</SelectItem>
+                              <SelectItem value="parent">Pai/Mãe</SelectItem>
+                              <SelectItem value="member">Membro</SelectItem>
+                              <SelectItem value="child">Filho(a)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button
+                          onClick={createUser}
+                          disabled={creatingUser || !newUserEmail || !newUserPassword || !newUserHousehold}
+                          className="w-full bg-[#d4af50] text-[#0a1120] hover:bg-[#e0c068]"
+                        >
+                          {creatingUser && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                          Criar Conta
+                        </Button>
+                      </div>
+                    )}
+                  </DialogContent>
+                </Dialog>
+              </div>
               <div className="bg-white/5 backdrop-blur border border-white/10 rounded-xl overflow-hidden">
                 <Table>
                   <TableHeader>
