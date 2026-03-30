@@ -52,9 +52,12 @@ export default function Admin() {
   const [households, setHouseholds] = useState<AdminHousehold[]>([]);
   const [roles, setRoles] = useState<AdminRole[]>([]);
   const [newHouseholdName, setNewHouseholdName] = useState('');
+  const [newHouseholdEmail, setNewHouseholdEmail] = useState('');
   const [newHouseholdPlan, setNewHouseholdPlan] = useState('free');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [createdInviteCode, setCreatedInviteCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!authLoading && (!user || user.email !== ADMIN_EMAIL)) {
