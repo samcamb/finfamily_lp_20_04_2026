@@ -137,6 +137,43 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "create_user") {
+      const { email, password, first_name, household_id, role } = body;
+      if (!email || !password || !household_id) {
+        return new Response(JSON.stringify({ error: "email, password, and household_id required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Create user with email already confirmed
+      const { data: newUser, error: createErr } = await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { first_name: first_name || "" },
+      });
+      if (createErr) throw createErr;
+
+      // Update profile with household_id and first_name
+      const { error: profileErr } = await adminClient
+        .from("profiles")
+        .update({ household_id, first_name: first_name || null })
+        .eq("id", newUser.user.id);
+      if (profileErr) throw profileErr;
+
+      // Assign role
+      const { error: roleErr } = await adminClient
+        .from("user_roles")
+        .insert({ user_id: newUser.user.id, role: role || "parent" });
+      if (roleErr) throw roleErr;
+
+      return new Response(
+        JSON.stringify({ success: true, user: { id: newUser.user.id, email: newUser.user.email } }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     return new Response(JSON.stringify({ error: "Unknown action" }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
