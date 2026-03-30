@@ -1,79 +1,60 @@
 
 
-# Plano: Design UX Consistente + Página Admin
+# Plano: Criar Família + Convite por Email no Admin
 
 ## Resumo
 
-Duas entregas: (1) aplicar a estética dark/gold da Landing Page nas páginas de Auth e Onboarding, e (2) criar uma página `/admin` restrita ao email `samucambui@gmail.com` para gerenciar contas e famílias manualmente.
+Ao criar uma família no painel admin, você poderá informar o email do responsável (pai/mãe). O sistema criará a família, gerará um convite na tabela `invites` e enviará as instruções de acesso por email (ou exibirá o código de convite para copiar).
 
----
+## O que muda
 
-## 1. Design UX Consistente (Auth + Onboarding)
+### 1. Dialog "Nova Família" — adicionar campo de email
 
-**O que muda:**
+O dialog de criação de família no Admin ganha um campo **Email do responsável**. Ao criar, além de inserir o household, o sistema também cria um registro na tabela `invites` com o código de convite vinculado àquela família.
 
-- **Auth.tsx**: Fundo dark (`bg-[#0a1120]`), logo horizontal no topo, formulário com card glass escuro, botões gold, tipografia Playfair Display nos títulos. Remover o ícone Wallet genérico.
-- **Onboarding.tsx**: Mesmo tratamento visual — fundo escuro, logo, card glass, botão gold.
-- **Dashboard e páginas internas**: Estas já usam o design system Shadcn com dark mode via ThemeProvider, então NÃO serão alteradas (a estética dark/gold é só para páginas públicas/pré-login).
+**Arquivo:** `src/pages/Admin.tsx`
+- Novo campo `newHouseholdEmail` no dialog
+- Após criar a família, exibir o código de convite gerado para copiar
 
-**Arquivos alterados:**
-- `src/pages/Auth.tsx` — redesign completo do layout visual
-- `src/pages/Onboarding.tsx` — redesign completo do layout visual
+### 2. Edge Function — action `create_household` com convite
 
-**Impacto:** Apenas visual. Nenhuma lógica de autenticação ou formulário é alterada.
+A edge function `admin-list-users` será atualizada para aceitar um `email` opcional no action `create_household`. Se informado, ela:
+1. Cria o household
+2. Gera um código de 8 caracteres
+3. Insere na tabela `invites` (status pending, expires_at +30 dias)
+4. Retorna o household + o código do convite
 
----
+**Arquivo:** `supabase/functions/admin-list-users/index.ts`
 
-## 2. Página Admin (`/admin`)
+### 3. Exibição do código após criação
 
-**Como funciona:**
+Após criar a família com email, o dialog mostra o código do convite com botão de copiar — igual ao `InviteMemberDialog` existente. Você copia e envia ao cliente via WhatsApp/email manualmente.
 
-- Nova rota `/admin` no `App.tsx`
-- A página verifica se o usuário logado tem o email `samucambui@gmail.com`. Se não, redireciona para `/dashboard`.
-- A verificação é feita via `useAuth()` pegando `user.email`.
+**Sobre envio automático de email:** O projeto não tem infraestrutura de email configurada. Para enviar emails automáticos precisaríamos configurar um domínio de email. Por ora, a abordagem prática é gerar o código e você copiar/enviar manualmente. Se quiser, podemos configurar emails em um próximo passo.
 
-**Funcionalidades da página:**
+## Impacto
 
-1. **Listar todas as famílias (households)** — nome, plano, data de criação, status
-2. **Listar todos os usuários (profiles)** — nome, email, família vinculada
-3. **Autorizar/Bloquear uso** — campo `is_authorized` na tabela `households` (novo campo via migration). Default `true` para não quebrar nada existente.
-4. **Alterar plano** — atualizar `plan_tier` do household
-5. **Criar família manualmente** — formulário simples (nome, plano)
-
-**Alterações no banco:**
-- Migration: adicionar coluna `is_authorized boolean DEFAULT true` na tabela `households`
-- Nova edge function `admin-list-users` (usando service role) para listar emails dos usuários (já que `auth.users` não é acessível pelo client)
-
-**Arquivos criados/alterados:**
-- `src/pages/Admin.tsx` — página completa com tabelas e ações
-- `src/App.tsx` — adicionar rota `/admin`
-- `supabase/functions/admin-list-users/index.ts` — edge function para listar usuários com emails
-- Migration SQL — adicionar `is_authorized` ao `households`
-
-**Segurança:**
-- A edge function valida que o requester é `samucambui@gmail.com` antes de retornar dados
-- O frontend faz check do email no client, mas a proteção real está na edge function
-- O campo `is_authorized` pode ser usado no `AppLayout` para bloquear acesso de famílias não autorizadas
-
-**Design da página Admin:**
-- Mesmo estilo dark/gold das páginas públicas (consistente com a landing)
-- Tabelas com Shadcn Table
-- Dialogs para editar plano e criar famílias
-
----
+- **Tabela `invites`**: apenas inserção de novos registros (sem alteração de schema)
+- **Tabela `households`**: sem alteração
+- **Fluxo existente**: o código de convite gerado funciona com o sistema de signup atual — o responsável usa o código ao criar a conta e é vinculado automaticamente à família
+- **RLS**: a edge function usa `service_role`, então não há problema com políticas
 
 ## Detalhes Técnicos
 
 ```text
-Fluxo de acesso Admin:
-  User logado → /admin → check email === samucambui@gmail.com?
-    ├─ Sim → Renderiza painel admin
-    └─ Não → Redirect /dashboard
-
-Edge Function admin-list-users:
-  POST → valida JWT → extrai email → 
-    se email !== samucambui@gmail.com → 403
-    se ok → query service_role em auth.users + profiles + households
-    → retorna lista consolidada
+Admin cria família:
+  Nome + Email + Plano
+       ↓
+  Edge Function (service_role):
+    1. INSERT households → household_id
+    2. Gera código 8 chars
+    3. INSERT invites (email, code, household_id, invited_by=admin, expires_at=+30d)
+    4. Retorna { household, invite_code }
+       ↓
+  Dialog exibe código com botão "Copiar"
+       ↓
+  Admin envia código ao cliente via WhatsApp/email
+       ↓
+  Cliente acessa /auth → "Criar conta" → cola o código → é vinculado à família
 ```
 
