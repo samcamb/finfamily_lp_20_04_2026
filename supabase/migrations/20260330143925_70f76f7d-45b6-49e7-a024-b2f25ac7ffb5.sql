@@ -1,0 +1,1 @@
+ALTER TABLE public.households ADD COLUMN is_authorized boolean NOT NULL DEFAULT true;

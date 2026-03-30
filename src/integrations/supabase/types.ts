@@ -235,6 +235,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          is_authorized: boolean
           name: string
           plan_tier: Database["public"]["Enums"]["plan_tier"]
           updated_at: string
@@ -243,6 +244,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          is_authorized?: boolean
           name: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
           updated_at?: string
@@ -251,6 +253,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          is_authorized?: boolean
           name?: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
           updated_at?: string
