@@ -15,6 +15,7 @@ import Goals from "./pages/Goals";
 import Forecast from "./pages/Forecast";
 import Invoices from "./pages/Invoices";
 import NotFound from "./pages/NotFound";
+import Admin from "./pages/Admin";
 
 const queryClient = new QueryClient();
 
