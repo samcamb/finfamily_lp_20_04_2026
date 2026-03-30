@@ -51,8 +51,9 @@ serve(async (req) => {
 // 🔍 HELPERS OTIMIZADOS
 // =================================================================================
 
-async function findAccount(supabase: any, householdId: string, searchName: string, firstName: string) {
+async function findAccount(supabase: any, householdId: string, searchName: string, firstName: string, autoCreate = true) {
   const searchLower = searchName.toLowerCase();
+  const searchNorm = normalizeText(searchName);
 
   // Executa buscas em paralelo
   const [cardsResult, banksResult, walletsResult] = await Promise.all([
@@ -67,16 +68,53 @@ async function findAccount(supabase: any, householdId: string, searchName: strin
     ...(walletsResult.data || []).map((a: any) => ({ ...a, type: "wallet" })),
   ];
 
-  // Busca exata/parcial por nome da conta
-  const nameMatch = allAccounts.find((a) => a.name.toLowerCase().includes(searchLower));
+  // Busca exata/parcial por nome da conta (com e sem acento)
+  const nameMatch = allAccounts.find((a) => {
+    const accNorm = normalizeText(a.name);
+    return accNorm.includes(searchNorm) || searchNorm.includes(accNorm);
+  });
   if (nameMatch) return nameMatch;
 
   // Busca por nome do dono (fallback)
-  const firstNameLower = firstName.toLowerCase();
-  const ownerMatch = allAccounts.find((a) => a.name.toLowerCase().includes(firstNameLower));
+  const firstNameNorm = normalizeText(firstName);
+  const ownerMatch = allAccounts.find((a) => normalizeText(a.name).includes(firstNameNorm));
   if (ownerMatch) return ownerMatch;
 
-  return allAccounts.length > 0 ? allAccounts[0] : null;
+  if (allAccounts.length > 0) return allAccounts[0];
+
+  // Auto-criar conta bancária se não existe nenhuma
+  if (autoCreate) {
+    const isCard = searchNorm.includes("cartao") || searchNorm.includes("credito") || searchNorm.includes("credit");
+    const isWallet = searchNorm.includes("carteira") || searchNorm.includes("dinheiro") || searchNorm.includes("cash");
+
+    if (isWallet) {
+      const { data } = await supabase
+        .from("wallets")
+        .insert({ name: searchName, household_id: householdId, balance: 0 })
+        .select("id, name")
+        .single();
+      return data ? { ...data, type: "wallet" } : null;
+    }
+
+    if (isCard) {
+      const { data } = await supabase
+        .from("credit_cards")
+        .insert({ name: searchName, household_id: householdId })
+        .select("id, name")
+        .single();
+      return data ? { ...data, type: "credit_card" } : null;
+    }
+
+    // Default: cria conta bancária
+    const { data } = await supabase
+      .from("bank_accounts")
+      .insert({ name: searchName, household_id: householdId, balance: 0 })
+      .select("id, name")
+      .single();
+    return data ? { ...data, type: "bank_account" } : null;
+  }
+
+  return null;
 }
 
 async function resolveCategory(supabase: any, householdId: string, type: string, name: string) {
