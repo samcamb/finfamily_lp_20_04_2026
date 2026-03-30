@@ -120,18 +120,38 @@ export default function Admin() {
     setCreating(true);
     try {
       const { data, error } = await supabase.functions.invoke('admin-list-users', {
-        body: { action: 'create_household', name: newHouseholdName, plan_tier: newHouseholdPlan },
+        body: { action: 'create_household', name: newHouseholdName, plan_tier: newHouseholdPlan, email: newHouseholdEmail.trim() || undefined },
       });
       if (error) throw error;
       setHouseholds(prev => [...prev, data.household]);
-      setNewHouseholdName('');
-      setCreateDialogOpen(false);
+      if (data.invite_code) {
+        setCreatedInviteCode(data.invite_code);
+      } else {
+        handleCloseCreateDialog();
+      }
       toast({ title: 'Família criada!' });
     } catch (err: any) {
       toast({ title: 'Erro', description: err.message, variant: 'destructive' });
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleCloseCreateDialog = () => {
+    setNewHouseholdName('');
+    setNewHouseholdEmail('');
+    setNewHouseholdPlan('free');
+    setCreatedInviteCode(null);
+    setCopied(false);
+    setCreateDialogOpen(false);
+  };
+
+  const handleCopyCode = async () => {
+    if (!createdInviteCode) return;
+    await navigator.clipboard.writeText(createdInviteCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast({ title: 'Código copiado!' });
   };
 
   const getProfileForUser = (userId: string) => profiles.find(p => p.id === userId);
