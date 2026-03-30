@@ -291,15 +291,7 @@ function TelegramChat({ messages }: { messages: any[] }) {
             {msg.type === "photo" && (
               <div className="bg-[#3b82f6] text-white rounded-[20px] rounded-tr-[4px] p-1 max-w-[70%] shadow-sm">
                 <div className="bg-black/20 rounded-[16px] aspect-[3/4] w-24 relative overflow-hidden flex items-center justify-center">
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10"></div>
-                  <svg className="w-8 h-8 text-white/50 z-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.5}
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
+                  <img src={receiptMockup} alt="Recibo" className="w-full h-full object-cover" />
                   <div className="absolute bottom-2 left-2 z-20 text-[10px] bg-black/40 px-2 py-0.5 rounded backdrop-blur-sm">
                     foto_recibo.jpg
                   </div>
