@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCategories } from '@/hooks/useCategories';
+import { useCategoryBudgets } from '@/hooks/useCategoryBudgets';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { IconPicker, renderCategoryIcon } from '@/components/ui/icon-picker';
 
 type CategoryType = 'income' | 'expense';
 
@@ -18,11 +20,13 @@ interface CategoryFormData {
   name: string;
   type: CategoryType;
   icon: string;
+  monthlyLimit: string;
 }
 
 export function CategoriesSettings() {
   const { profile } = useAuth();
   const { categories, isLoading, deleteCategory } = useCategories();
+  const { budgets, upsertBudget, getBudgetForCategory } = useCategoryBudgets();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -31,7 +35,8 @@ export function CategoriesSettings() {
   const [formData, setFormData] = useState<CategoryFormData>({
     name: '',
     type: 'expense',
-    icon: 'tag'
+    icon: 'tag',
+    monthlyLimit: '',
   });
 
   const incomeCategories = categories.filter(c => c.type === 'income');
@@ -42,17 +47,19 @@ export function CategoriesSettings() {
   };
 
   const resetForm = () => {
-    setFormData({ name: '', type: 'expense', icon: 'tag' });
+    setFormData({ name: '', type: 'expense', icon: 'tag', monthlyLimit: '' });
     setEditingCategory(null);
   };
 
   const handleOpenDialog = (category?: typeof categories[0]) => {
     if (category) {
       setEditingCategory(category.id);
+      const budget = getBudgetForCategory(category.id);
       setFormData({
         name: category.name,
         type: category.type,
-        icon: category.icon || 'tag'
+        icon: category.icon || 'tag',
+        monthlyLimit: budget ? String(budget.monthly_limit) : '',
       });
     } else {
       resetForm();
@@ -65,41 +72,36 @@ export function CategoriesSettings() {
 
     setIsSaving(true);
     try {
+      let categoryId = editingCategory;
       if (editingCategory) {
         const { error } = await supabase
           .from('categories')
-          .update({
-            name: formData.name.trim(),
-            type: formData.type,
-            icon: formData.icon
-          })
+          .update({ name: formData.name.trim(), type: formData.type, icon: formData.icon })
           .eq('id', editingCategory);
-
         if (error) throw error;
         toast({ title: 'Categoria atualizada' });
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('categories')
-          .insert({
-            name: formData.name.trim(),
-            type: formData.type,
-            icon: formData.icon,
-            household_id: profile.household_id
-          });
-
+          .insert({ name: formData.name.trim(), type: formData.type, icon: formData.icon, household_id: profile.household_id })
+          .select('id')
+          .single();
         if (error) throw error;
+        categoryId = data.id;
         toast({ title: 'Categoria criada' });
+      }
+
+      // Save budget if expense category
+      if (categoryId && formData.type === 'expense') {
+        const limit = parseFloat(formData.monthlyLimit) || 0;
+        await upsertBudget.mutateAsync({ category_id: categoryId, monthly_limit: limit });
       }
 
       invalidateCategories();
       setIsDialogOpen(false);
       resetForm();
     } catch (error: any) {
-      toast({
-        title: 'Erro ao salvar',
-        description: error.message,
-        variant: 'destructive'
-      });
+      toast({ title: 'Erro ao salvar', description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -110,11 +112,7 @@ export function CategoriesSettings() {
       await deleteCategory.mutateAsync(id);
       toast({ title: 'Categoria excluída' });
     } catch (error: any) {
-      toast({
-        title: 'Erro ao excluir',
-        description: error.message,
-        variant: 'destructive'
-      });
+      toast({ title: 'Erro ao excluir', description: error.message, variant: 'destructive' });
     }
   };
 
@@ -125,38 +123,34 @@ export function CategoriesSettings() {
           Nenhuma categoria de {type === 'income' ? 'receita' : 'despesa'}
         </p>
       ) : (
-        items.map((category) => (
-          <div 
-            key={category.id}
-            className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-          >
-            <div className="flex items-center gap-3">
-              <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${
-                type === 'income' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
-              }`}>
-                {type === 'income' ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
+        items.map((category) => {
+          const budget = getBudgetForCategory(category.id);
+          return (
+            <div key={category.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+              <div className="flex items-center gap-3">
+                <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${
+                  type === 'income' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
+                }`}>
+                  {renderCategoryIcon(category.icon)}
+                </div>
+                <div>
+                  <span className="font-medium">{category.name}</span>
+                  {budget && budget.monthly_limit > 0 && (
+                    <p className="text-xs text-muted-foreground">Limite: R$ {budget.monthly_limit.toFixed(0)}/mês</p>
+                  )}
+                </div>
               </div>
-              <span className="font-medium">{category.name}</span>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(category)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" onClick={() => handleDelete(category.id)} className="text-destructive hover:text-destructive">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => handleOpenDialog(category)}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => handleDelete(category.id)}
-                className="text-destructive hover:text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        ))
+          );
+        })
       )}
     </div>
   );
@@ -176,9 +170,7 @@ export function CategoriesSettings() {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-semibold">Categorias</h3>
-          <p className="text-sm text-muted-foreground">
-            Gerencie as categorias de receitas e despesas
-          </p>
+          <p className="text-sm text-muted-foreground">Gerencie as categorias de receitas e despesas</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
@@ -189,9 +181,7 @@ export function CategoriesSettings() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>
-                {editingCategory ? 'Editar Categoria' : 'Nova Categoria'}
-              </DialogTitle>
+              <DialogTitle>{editingCategory ? 'Editar Categoria' : 'Nova Categoria'}</DialogTitle>
               <DialogDescription>
                 {editingCategory ? 'Altere as informações da categoria' : 'Crie uma nova categoria para suas transações'}
               </DialogDescription>
@@ -208,13 +198,8 @@ export function CategoriesSettings() {
               </div>
               <div className="space-y-2">
                 <Label>Tipo</Label>
-                <Select 
-                  value={formData.type} 
-                  onValueChange={(v: CategoryType) => setFormData(prev => ({ ...prev, type: v }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={formData.type} onValueChange={(v: CategoryType) => setFormData(prev => ({ ...prev, type: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="expense">
                       <div className="flex items-center gap-2">
@@ -231,11 +216,28 @@ export function CategoriesSettings() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label>Ícone</Label>
+                <IconPicker value={formData.icon} onChange={(icon) => setFormData(prev => ({ ...prev, icon }))} />
+              </div>
+              {formData.type === 'expense' && (
+                <div className="space-y-2">
+                  <Label htmlFor="monthly-limit">Limite mensal (R$)</Label>
+                  <Input
+                    id="monthly-limit"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00 (sem limite)"
+                    value={formData.monthlyLimit}
+                    onChange={(e) => setFormData(prev => ({ ...prev, monthlyLimit: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">Deixe vazio ou 0 para sem limite</p>
+                </div>
+              )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
-                Cancelar
-              </Button>
+              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancelar</Button>
               <Button onClick={handleSave} disabled={isSaving || !formData.name.trim()}>
                 {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {editingCategory ? 'Salvar' : 'Criar'}
@@ -252,28 +254,19 @@ export function CategoriesSettings() {
               <TrendingUp className="h-5 w-5" />
               Receitas
             </CardTitle>
-            <CardDescription>
-              {incomeCategories.length} {incomeCategories.length === 1 ? 'categoria' : 'categorias'}
-            </CardDescription>
+            <CardDescription>{incomeCategories.length} {incomeCategories.length === 1 ? 'categoria' : 'categorias'}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <CategoryList items={incomeCategories} type="income" />
-          </CardContent>
+          <CardContent><CategoryList items={incomeCategories} type="income" /></CardContent>
         </Card>
-
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-destructive">
               <TrendingDown className="h-5 w-5" />
               Despesas
             </CardTitle>
-            <CardDescription>
-              {expenseCategories.length} {expenseCategories.length === 1 ? 'categoria' : 'categorias'}
-            </CardDescription>
+            <CardDescription>{expenseCategories.length} {expenseCategories.length === 1 ? 'categoria' : 'categorias'}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <CategoryList items={expenseCategories} type="expense" />
-          </CardContent>
+          <CardContent><CategoryList items={expenseCategories} type="expense" /></CardContent>
         </Card>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet, FileText, Clock, CheckCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
+import { renderCategoryIcon } from '@/components/ui/icon-picker';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import {
   AlertDialog,
@@ -156,7 +157,8 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
                     {transaction.category ? (
-                      <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'}>
+                      <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'} className="gap-1">
+                        {renderCategoryIcon(transaction.category.icon, 'h-3 w-3')}
                         {transaction.category.name}
                       </Badge>
                     ) : (
