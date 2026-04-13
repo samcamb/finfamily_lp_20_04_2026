@@ -14,6 +14,7 @@ const schema = z.object({
   name: z.string().min(1, 'Nome é obrigatório').max(100),
   bank: z.string().max(100).optional(),
   balance: z.coerce.number().default(0),
+  balance_date: z.string().optional(),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -36,17 +37,20 @@ export function BankAccountDialog({ open, onOpenChange, account, householdId }: 
 
   useEffect(() => {
     if (open) {
-      reset(account ? { name: account.name, bank: account.bank || '', balance: account.balance } : { name: '', bank: '', balance: 0 });
+      reset(account
+        ? { name: account.name, bank: account.bank || '', balance: account.balance, balance_date: (account as any).balance_date || '' }
+        : { name: '', bank: '', balance: 0, balance_date: '' }
+      );
     }
   }, [open, account, reset]);
 
   const onSubmit = async (data: FormData) => {
     try {
       if (isEditing) {
-        await updateAccount.mutateAsync({ id: account.id, name: data.name, bank: data.bank || null, balance: data.balance });
+        await updateAccount.mutateAsync({ id: account.id, name: data.name, bank: data.bank || null, balance: data.balance, balance_date: data.balance_date || null } as any);
         toast({ title: 'Conta atualizada!' });
       } else {
-        await createAccount.mutateAsync({ name: data.name, bank: data.bank || null, balance: data.balance, household_id: householdId, account_type: 'checking' });
+        await createAccount.mutateAsync({ name: data.name, bank: data.bank || null, balance: data.balance, balance_date: data.balance_date || null, household_id: householdId, account_type: 'checking' } as any);
         toast({ title: 'Conta criada!' });
       }
       onOpenChange(false);
@@ -76,6 +80,10 @@ export function BankAccountDialog({ open, onOpenChange, account, householdId }: 
           <div className="space-y-2">
             <Label htmlFor="balance">Saldo atual</Label>
             <Input id="balance" type="number" step="0.01" placeholder="0.00" {...register('balance')} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="balance_date">Data do saldo</Label>
+            <Input id="balance_date" type="date" {...register('balance_date')} />
           </div>
           <div className="flex gap-2 justify-end">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>

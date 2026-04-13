@@ -6,8 +6,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import { renderCategoryIcon } from '@/components/ui/icon-picker';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { QuickDateButtons } from '@/components/ui/quick-date-buttons';
 import { Transaction } from '@/hooks/useTransactions';
@@ -17,8 +17,8 @@ import { format } from 'date-fns';
 import { Building2, CreditCard, Wallet, Link } from 'lucide-react';
 
 const transactionSchema = z.object({
+  description: z.string().min(1, 'Descrição é obrigatória').max(255),
   amount: z.coerce.number().positive('O valor deve ser positivo'),
-  description: z.string().max(255).optional(),
   date: z.string().min(1, 'Data é obrigatória'),
   category_id: z.string().optional(),
   payment_method_id: z.string().optional(),
@@ -162,6 +162,20 @@ export function TransactionDialog({
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
           <FormField
             control={form.control}
+            name="description"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Descrição *</FormLabel>
+                <FormControl>
+                  <Input placeholder="Ex: Compras no supermercado" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
             name="amount"
             render={({ field }) => (
               <FormItem>
@@ -202,7 +216,10 @@ export function TransactionDialog({
                         </SelectItem>
                         {incomeCategories.map((cat) => (
                           <SelectItem key={cat.id} value={cat.id}>
-                            {cat.name}
+                            <span className="flex items-center gap-2">
+                              {renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}
+                              {cat.name}
+                            </span>
                           </SelectItem>
                         ))}
                       </>
@@ -214,7 +231,10 @@ export function TransactionDialog({
                         </SelectItem>
                         {expenseCategories.map((cat) => (
                           <SelectItem key={cat.id} value={cat.id}>
-                            {cat.name}
+                            <span className="flex items-center gap-2">
+                              {renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}
+                              {cat.name}
+                            </span>
                           </SelectItem>
                         ))}
                       </>
@@ -359,23 +379,7 @@ export function TransactionDialog({
             )}
           />
 
-          <FormField
-            control={form.control}
-            name="description"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Descrição (opcional)</FormLabel>
-                <FormControl>
-                  <Textarea
-                    placeholder="Ex: Compras no supermercado"
-                    className="resize-none"
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          {/* Description moved to top */}
 
           {/* Paid status toggle */}
           <FormField
