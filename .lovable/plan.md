@@ -1,50 +1,111 @@
 
 
-# Plano: Criar Conta de Cliente Direto pelo Admin
+# Plano: Melhorias em Categorias, Transações, Bancos e Orçamento Mensal
 
-## Problema
-O email de confirmação não está sendo enviado, e você precisa criar contas para clientes na hora, sem depender de confirmação por email.
+## Resumo
 
-## Solução
-Adicionar uma action `create_user` na edge function `admin-list-users` que usa `adminClient.auth.admin.createUser()` com `email_confirm: true` (marca email como já confirmado). Isso cria o usuário, o perfil (via trigger existente), vincula à família e atribui o role — tudo em um passo.
+Seis melhorias no app: (1) seletor de ícones ao criar/editar categorias, (2) exibir ícones das categorias nas listagens, (3) descrição obrigatória e no topo do dialog de transação, (4) campo de data do saldo no cadastro de banco, (5) limite mensal por categoria com nova tabela, (6) resumo de orçamento no dashboard.
 
-No Admin, adicionar um novo dialog "Criar Conta" com campos: nome, email, senha, família (select das existentes ou criar nova).
+---
 
-## Alterações
+## 1. Seletor de ícones nas categorias
 
-### 1. Edge Function — nova action `create_user`
+**Arquivo:** `src/components/settings/CategoriesSettings.tsx`
 
-**Arquivo:** `supabase/functions/admin-list-users/index.ts`
+Adicionar um grid de ícones Lucide pré-definidos (ex: ShoppingCart, Utensils, Car, Home, Heart, Briefcase, Gamepad2, GraduationCap, Plane, Smartphone, Zap, Droplets, Stethoscope, Gift, Music, Dumbbell, Baby, Dog, Scissors, Bus) no dialog de criação/edição. O usuário clica no ícone desejado e ele é salvo no campo `icon` da categoria.
 
-Recebe: `email`, `password`, `first_name`, `household_id`, `role` (default `admin`)
+Na lista de categorias, renderizar o ícone Lucide dinâmico ao invés do genérico TrendingUp/TrendingDown.
 
-Executa:
-1. `adminClient.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { first_name } })` — cria usuário com email já confirmado
-2. `adminClient.from("profiles").update({ household_id, first_name }).eq("id", newUser.id)` — vincula à família
-3. `adminClient.from("user_roles").insert({ user_id: newUser.id, role })` — atribui role
+**Novo componente:** `src/components/ui/icon-picker.tsx` — grid com ~20 ícones comuns, cada um clicável, com destaque no selecionado.
 
-Retorna: `{ user: { id, email }, success: true }`
+---
 
-### 2. Admin UI — novo dialog "Criar Conta"
+## 2. Ícones nas listagens de categorias e transações
 
-**Arquivo:** `src/pages/Admin.tsx`
+**Arquivos:** `src/components/settings/CategoriesSettings.tsx`, `src/components/transactions/TransactionList.tsx`, `src/components/transactions/TransactionDialog.tsx`
 
-- Botão "Criar Conta" ao lado de "Nova Família"
-- Dialog com campos: Nome, Email, Senha, Família (dropdown das existentes), Role (admin/parent/member/child)
-- Após criar, exibe confirmação com email e senha para o cliente digitar na tela de login
-- Atualiza a lista de usuários automaticamente
+Criar helper `renderCategoryIcon(iconName)` que mapeia o nome do ícone para o componente Lucide. Usar na lista de categorias, na lista de transações e no select de categorias do dialog de transação.
 
-### Fluxo
-```text
-Admin clica "Criar Conta"
-  → Preenche nome, email, senha, seleciona família
-  → Edge function cria user com email confirmado
-  → Vincula à família e atribui role
-  → Dialog mostra "Conta criada! Email: X, Senha: Y"
-  → Cliente faz login normalmente em /auth
+---
+
+## 3. Descrição obrigatória e no topo
+
+**Arquivo:** `src/components/transactions/TransactionDialog.tsx`
+
+- Mover o campo `description` para ser o primeiro campo do formulário (antes de `amount`)
+- Alterar o schema: `description: z.string().min(1, 'Descrição é obrigatória').max(255)`
+- Mudar o label de "Descrição (opcional)" para "Descrição *"
+- Trocar `Textarea` por `Input` simples para agilizar
+
+**Cuidado:** Não alterar nada na edge function `n8n-transaction-handler` — a descrição continua opcional no backend/n8n.
+
+---
+
+## 4. Campo de data do saldo no banco
+
+**Arquivo:** `src/components/settings/BankAccountDialog.tsx`
+
+Adicionar campo "Data do saldo" (input date) ao formulário. Isso é apenas informativo para o usuário saber de quando é aquele saldo.
+
+**Migração:** Adicionar coluna `balance_date` (date, nullable) na tabela `bank_accounts`.
+
+O saldo (`balance`) já existe e já é usado nos cálculos do dashboard — não precisa mudar nada nos relatórios.
+
+---
+
+## 5. Limite mensal por categoria (orçamento)
+
+**Migração:** Nova tabela `category_budgets`:
+```sql
+CREATE TABLE public.category_budgets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  category_id uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  household_id uuid NOT NULL,
+  monthly_limit numeric NOT NULL DEFAULT 0,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.category_budgets ENABLE ROW LEVEL SECURITY;
+-- RLS: mesmo padrão do household
 ```
 
+**Arquivo:** `src/components/settings/CategoriesSettings.tsx` — adicionar campo "Limite mensal (R$)" no dialog de criação/edição de categoria.
+
+**Novo hook:** `src/hooks/useCategoryBudgets.ts` — CRUD para `category_budgets`.
+
+---
+
+## 6. Resumo de orçamento no Dashboard
+
+**Arquivo:** `src/components/dashboard/DashboardOverview.tsx`
+
+Adicionar seção "Orçamento do Mês" abaixo dos KPIs. Para cada categoria com limite definido, mostrar:
+- Nome + ícone da categoria
+- Barra de progresso (gasto / limite)
+- Valores: "R$ gasto / R$ limite"
+- Cor: verde (<80%), amarelo (80-100%), vermelho (>100%)
+
+**Arquivo:** `src/pages/Dashboard.tsx` — passar `categoryBudgets` para o componente.
+
+---
+
 ## Arquivos alterados
-- `supabase/functions/admin-list-users/index.ts` — nova action
-- `src/pages/Admin.tsx` — novo dialog + botão
+
+| Arquivo | Ação |
+|---------|------|
+| `src/components/ui/icon-picker.tsx` | Novo componente |
+| `src/components/settings/CategoriesSettings.tsx` | Seletor de ícones + campo limite |
+| `src/components/transactions/TransactionDialog.tsx` | Descrição obrigatória e no topo |
+| `src/components/transactions/TransactionList.tsx` | Ícones das categorias |
+| `src/components/settings/BankAccountDialog.tsx` | Campo data do saldo |
+| `src/hooks/useCategoryBudgets.ts` | Novo hook |
+| `src/components/dashboard/DashboardOverview.tsx` | Seção orçamento |
+| `src/pages/Dashboard.tsx` | Passar budgets |
+| Migração SQL | `balance_date` + tabela `category_budgets` |
+
+## Segurança
+
+- Edge functions (n8n, admin, telegram) **não serão alteradas**
+- RLS nas novas tabelas segue o padrão existente (household_id)
+- Descrição continua opcional no backend — só obrigatória no formulário UI
 
