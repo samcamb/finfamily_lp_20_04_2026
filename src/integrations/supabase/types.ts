@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           account_type: string | null
           balance: number | null
+          balance_date: string | null
           bank: string | null
           created_at: string
           household_id: string
@@ -28,6 +29,7 @@ export type Database = {
         Insert: {
           account_type?: string | null
           balance?: number | null
+          balance_date?: string | null
           bank?: string | null
           created_at?: string
           household_id: string
@@ -38,6 +40,7 @@ export type Database = {
         Update: {
           account_type?: string | null
           balance?: number | null
+          balance_date?: string | null
           bank?: string | null
           created_at?: string
           household_id?: string
@@ -86,6 +89,41 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      category_budgets: {
+        Row: {
+          category_id: string
+          created_at: string | null
+          household_id: string
+          id: string
+          monthly_limit: number
+          updated_at: string | null
+        }
+        Insert: {
+          category_id: string
+          created_at?: string | null
+          household_id: string
+          id?: string
+          monthly_limit?: number
+          updated_at?: string | null
+        }
+        Update: {
+          category_id?: string
+          created_at?: string | null
+          household_id?: string
+          id?: string
+          monthly_limit?: number
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "category_budgets_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: true
+            referencedRelation: "categories"
             referencedColumns: ["id"]
           },
         ]
