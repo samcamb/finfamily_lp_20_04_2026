@@ -3,12 +3,15 @@ import { KPICard } from "@/components/ui/kpi-card";
 import { EmptyState } from "@/components/EmptyState";
 import { CategoryPieChart } from "@/components/charts/CategoryPieChart";
 import { MonthlyEvolutionChart } from "@/components/charts/MonthlyEvolutionChart";
+import { BudgetOverview } from "@/components/dashboard/BudgetOverview";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { TrendingUp, TrendingDown, Wallet, Building2, CreditCard, Clock, ArrowRight } from "lucide-react";
 import { Transaction } from "@/hooks/useTransactions";
 import { Member } from "@/hooks/useMembers";
+import { CategoryBudget } from "@/hooks/useCategoryBudgets";
+import { Category } from "@/hooks/useCategories";
 
 interface DashboardOverviewProps {
   transactions: Transaction[];
@@ -22,6 +25,8 @@ interface DashboardOverviewProps {
   totalPending: number;
   pendingCount: number;
   members: Member[];
+  budgets: CategoryBudget[];
+  categories: Category[];
 }
 
 export function DashboardOverview({
@@ -36,6 +41,8 @@ export function DashboardOverview({
   totalPending,
   pendingCount,
   members,
+  budgets,
+  categories,
 }: DashboardOverviewProps) {
   const getMemberName = (profileId: string | null) => {
     if (!profileId) return null;
@@ -126,6 +133,9 @@ export function DashboardOverview({
           </CardContent>
         </Card>
       </div>
+
+      {/* Budget Overview */}
+      <BudgetOverview budgets={budgets} categories={categories} transactions={transactions} />
 
       {/* Charts Section */}
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">

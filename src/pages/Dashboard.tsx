@@ -9,6 +9,8 @@ import { usePendingTransactions } from "@/hooks/usePendingTransactions";
 import { useCreditCardInvoices } from "@/hooks/useCreditCardInvoices";
 import { useRecurringTransactions } from "@/hooks/useRecurringTransactions";
 import { useFinancialGoals } from "@/hooks/useFinancialGoals";
+import { useCategoryBudgets } from "@/hooks/useCategoryBudgets";
+import { useCategories } from "@/hooks/useCategories";
 import { useMembers } from "@/hooks/useMembers";
 import { startOfMonth, endOfMonth, format } from "date-fns";
 import { LayoutDashboard, Users, TrendingUp, FileText } from "lucide-react";
@@ -41,6 +43,8 @@ export default function Dashboard() {
   const { invoices: creditCardInvoices } = useCreditCardInvoices(0);
   const { recurring } = useRecurringTransactions();
   const { goals } = useFinancialGoals();
+  const { budgets } = useCategoryBudgets();
+  const { categories } = useCategories();
   const { members } = useMembers();
 
   // Calculate totals
@@ -122,6 +126,8 @@ export default function Dashboard() {
               totalPending={realTotalToPay}
               pendingCount={realPendingCount}
               members={members}
+              budgets={budgets}
+              categories={categories}
             />
           </TabsContent>
 
