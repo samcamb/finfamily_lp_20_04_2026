@@ -11,6 +11,7 @@ import { useCategoryBudgets } from "@/hooks/useCategoryBudgets";
 import { useCategories } from "@/hooks/useCategories";
 import { startOfMonth, endOfMonth, format } from "date-fns";
 import { Building2, CreditCard, Wallet, ChevronRight } from "lucide-react";
+import { useAccountBalances } from "@/hooks/useAccountBalances";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -34,8 +35,12 @@ export default function Dashboard() {
   const { budgets } = useCategoryBudgets();
   const { categories } = useCategories();
 
-  const totalBankBalance = accounts.reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
-  const totalWalletBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+  const { balanceMap } = useAccountBalances();
+
+  const getBalance = (id: string, initialBalance: number) => initialBalance + (balanceMap[id] || 0);
+
+  const totalBankBalance = accounts.reduce((sum, acc) => sum + getBalance(acc.id, Number(acc.balance || 0)), 0);
+  const totalWalletBalance = wallets.reduce((sum, w) => sum + getBalance(w.id, Number(w.balance || 0)), 0);
   const totalBalance = totalBankBalance + totalWalletBalance;
   const totalInvoices = invoices.reduce((sum, inv) => sum + inv.total, 0);
 
@@ -78,8 +83,8 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`font-semibold text-sm ${Number(acc.balance) >= 0 ? 'text-success' : 'text-destructive'}`}>
-                    R$ {Number(acc.balance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  <span className={`font-semibold text-sm ${getBalance(acc.id, Number(acc.balance || 0)) >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    R$ {getBalance(acc.id, Number(acc.balance || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>
@@ -98,8 +103,8 @@ export default function Dashboard() {
                   <p className="font-medium text-sm">{w.name}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm text-success">
-                    R$ {Number(w.balance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  <span className={`font-semibold text-sm ${getBalance(w.id, Number(w.balance || 0)) >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    R$ {getBalance(w.id, Number(w.balance || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>

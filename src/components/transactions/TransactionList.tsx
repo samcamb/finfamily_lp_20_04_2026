@@ -148,6 +148,11 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
+                          {transaction.profile?.first_name && (
+                            <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0">
+                              {transaction.profile.first_name}
+                            </Badge>
+                          )}
                           {/* Recurring icon */}
                           {(transaction as any).recurring_transaction_id && (
                             <Tooltip>
