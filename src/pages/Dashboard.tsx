@@ -1,174 +1,161 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MonthPicker } from "@/components/ui/month-picker";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BudgetOverview } from "@/components/dashboard/BudgetOverview";
 import { useTransactions } from "@/hooks/useTransactions";
-import { useAllTransactions } from "@/hooks/useAllTransactions";
 import { useAllPaymentMethods } from "@/hooks/usePaymentMethods";
-import { usePendingTransactions } from "@/hooks/usePendingTransactions";
 import { useCreditCardInvoices } from "@/hooks/useCreditCardInvoices";
-import { useRecurringTransactions } from "@/hooks/useRecurringTransactions";
-import { useFinancialGoals } from "@/hooks/useFinancialGoals";
 import { useCategoryBudgets } from "@/hooks/useCategoryBudgets";
 import { useCategories } from "@/hooks/useCategories";
-import { useMembers } from "@/hooks/useMembers";
 import { startOfMonth, endOfMonth, format } from "date-fns";
-import { LayoutDashboard, Users, TrendingUp, FileText } from "lucide-react";
-
-import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
-import { DashboardByMember } from "@/components/dashboard/DashboardByMember";
-import { DashboardWealth } from "@/components/dashboard/DashboardWealth";
-import { DashboardBills } from "@/components/dashboard/DashboardBills";
+import { Building2, CreditCard, Wallet, ChevronRight } from "lucide-react";
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState({
     month: now.getMonth(),
     year: now.getFullYear(),
   });
 
-  // Calculate date range from selected month
   const startDate = format(startOfMonth(new Date(selectedMonth.year, selectedMonth.month)), "yyyy-MM-dd");
   const endDate = format(endOfMonth(new Date(selectedMonth.year, selectedMonth.month)), "yyyy-MM-dd");
 
-  // Data fetching
-  const { transactions, summary, isLoading } = useTransactions({
-    period: "custom",
-    startDate,
-    endDate,
-  });
-  const { transactions: allTransactions } = useAllTransactions();
+  // Calculate month offset for invoices
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const monthOffset = (selectedMonth.year - currentYear) * 12 + (selectedMonth.month - currentMonth);
+
+  const { transactions } = useTransactions({ period: "custom", startDate, endDate });
   const { accounts, cards, wallets } = useAllPaymentMethods();
-  const { pendingTransactions } = usePendingTransactions();
-  const { invoices: creditCardInvoices } = useCreditCardInvoices(0);
-  const { recurring } = useRecurringTransactions();
-  const { goals } = useFinancialGoals();
+  const { invoices } = useCreditCardInvoices(monthOffset);
   const { budgets } = useCategoryBudgets();
   const { categories } = useCategories();
-  const { members } = useMembers();
 
-  // Calculate totals
   const totalBankBalance = accounts.reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
   const totalWalletBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
-  const totalAvailableCredit = cards.reduce((sum, card) => {
-    const available = Number(card.credit_limit || 0) - Number(card.current_balance || 0);
-    return sum + available;
-  }, 0);
-
-  const totalCreditCardDebt = creditCardInvoices.reduce((sum, inv) => sum + inv.total, 0);
-  const totalGoals = goals.reduce((sum, goal) => sum + Number(goal.current_amount || 0), 0);
-
-  // --- CÁLCULOS CORRIGIDOS (BOLETOS + FATURAS) ---
-
-  // 1. Filtra apenas o que não é cartão (Boletos, Pix, etc)
-  const pendingBillsOnly = pendingTransactions.filter((t) => (t as any).payment_method_type !== "credit_card");
-
-  // 2. Soma valor dos boletos
-  const totalBillsValue = pendingBillsOnly.reduce((sum, t) => {
-    const isExpense = t.category?.type === "expense";
-    return sum + (isExpense ? Number(t.amount) : 0);
-  }, 0);
-
-  // 3. Soma valor total das faturas
-  const totalInvoicesValue = creditCardInvoices.reduce((sum, inv) => sum + inv.total, 0);
-
-  // 4. O Grande Total: O que realmente vai sair do bolso
-  const realTotalToPay = totalBillsValue + totalInvoicesValue;
-
-  // 5. Contagem real de itens a pagar (Qtd Boletos + Qtd Cartões)
-  const realPendingCount = pendingBillsOnly.length + creditCardInvoices.length;
-
-  // Calculo antigo mantido para a aba de Patrimônio se necessário (apenas boletos)
-  const totalPendingBills = totalBillsValue;
+  const totalBalance = totalBankBalance + totalWalletBalance;
+  const totalInvoices = invoices.reduce((sum, inv) => sum + inv.total, 0);
 
   return (
     <AppLayout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Dashboard</h1>
-            <p className="text-muted-foreground">Visão geral das finanças</p>
+            <h1 className="text-2xl font-bold">Visão Geral</h1>
+            <p className="text-muted-foreground">Resumo das suas finanças</p>
           </div>
           <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
         </div>
 
-        <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4 lg:w-auto lg:inline-grid">
-            <TabsTrigger value="overview" className="flex items-center gap-2">
-              <LayoutDashboard className="h-4 w-4 hidden sm:block" />
-              <span className="text-xs sm:text-sm">Visão Geral</span>
-            </TabsTrigger>
-            <TabsTrigger value="members" className="flex items-center gap-2">
-              <Users className="h-4 w-4 hidden sm:block" />
-              <span className="text-xs sm:text-sm">Por Membro</span>
-            </TabsTrigger>
-            <TabsTrigger value="wealth" className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 hidden sm:block" />
-              <span className="text-xs sm:text-sm">Patrimônio</span>
-            </TabsTrigger>
-            <TabsTrigger value="bills" className="flex items-center gap-2">
-              <FileText className="h-4 w-4 hidden sm:block" />
-              <span className="text-xs sm:text-sm">A Pagar</span>
-            </TabsTrigger>
-          </TabsList>
+        {/* Seção 1 — Minhas Contas */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base font-medium flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-primary" />
+                Minhas Contas
+              </CardTitle>
+              <span className="text-lg font-bold text-primary">R$ {totalBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-1 pt-0">
+            {accounts.map((acc) => (
+              <button
+                key={acc.id}
+                onClick={() => navigate(`/transactions?account=${acc.id}&type=bank_account`)}
+                className="flex items-center justify-between w-full p-3 rounded-lg hover:bg-muted/50 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                    <Building2 className="h-4 w-4 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">{acc.name}</p>
+                    {acc.bank && <p className="text-xs text-muted-foreground">{acc.bank}</p>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`font-semibold text-sm ${Number(acc.balance) >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    R$ {Number(acc.balance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </div>
+              </button>
+            ))}
+            {wallets.map((w) => (
+              <button
+                key={w.id}
+                onClick={() => navigate(`/transactions?account=${w.id}&type=wallet`)}
+                className="flex items-center justify-between w-full p-3 rounded-lg hover:bg-muted/50 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-success/10 flex items-center justify-center">
+                    <Wallet className="h-4 w-4 text-success" />
+                  </div>
+                  <p className="font-medium text-sm">{w.name}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm text-success">
+                    R$ {Number(w.balance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </div>
+              </button>
+            ))}
+            {accounts.length === 0 && wallets.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">Nenhuma conta cadastrada</p>
+            )}
+          </CardContent>
+        </Card>
 
-          <TabsContent value="overview">
-            <DashboardOverview
-              transactions={transactions}
-              allTransactions={allTransactions}
-              summary={summary}
-              isLoading={isLoading}
-              totalBankBalance={totalBankBalance}
-              totalWalletBalance={totalWalletBalance}
-              totalAvailableCredit={totalAvailableCredit}
-              // Passamos a lista limpa e o total somado
-              pendingTransactions={pendingBillsOnly}
-              totalPending={realTotalToPay}
-              pendingCount={realPendingCount}
-              members={members}
-              budgets={budgets}
-              categories={categories}
-            />
-          </TabsContent>
+        {/* Seção 2 — Meus Cartões */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base font-medium flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-warning" />
+                Meus Cartões
+              </CardTitle>
+              <span className="text-lg font-bold text-destructive">R$ {totalInvoices.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-1 pt-0">
+            {invoices.map((inv) => (
+              <button
+                key={inv.cardId}
+                onClick={() => navigate(`/invoices/${inv.cardId}`)}
+                className="flex items-center justify-between w-full p-3 rounded-lg hover:bg-muted/50 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-warning/10 flex items-center justify-center">
+                    <CreditCard className="h-4 w-4 text-warning" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">{inv.cardName}</p>
+                    <p className="text-xs text-muted-foreground capitalize">
+                      {inv.isOpen ? 'Aberta' : 'Fechada'} • Vence {format(inv.dueDate, 'dd/MM')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm text-destructive">
+                    R$ {inv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </div>
+              </button>
+            ))}
+            {cards.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">Nenhum cartão cadastrado</p>
+            )}
+          </CardContent>
+        </Card>
 
-          <TabsContent value="members">
-            <DashboardByMember transactions={transactions} members={members} wallets={wallets} />
-          </TabsContent>
-
-          <TabsContent value="wealth">
-            <DashboardWealth
-              totalBankBalance={totalBankBalance}
-              totalWalletBalance={totalWalletBalance}
-              totalAvailableCredit={totalAvailableCredit}
-              totalGoals={totalGoals}
-              totalCreditCardDebt={totalCreditCardDebt}
-              totalPendingBills={totalPendingBills}
-              members={members}
-              wallets={wallets}
-              goals={goals}
-              pendingTransactions={pendingTransactions.map((t) => ({
-                ...t,
-                payment_method_type: (t as any).payment_method_type,
-                created_by_profile_id: (t as any).created_by_profile_id,
-              }))}
-            />
-          </TabsContent>
-
-          <TabsContent value="bills">
-            <DashboardBills
-              pendingTransactions={pendingTransactions.map((t) => ({
-                ...t,
-                payment_method_type: (t as any).payment_method_type,
-                created_by_profile_id: (t as any).created_by_profile_id,
-              }))}
-              creditCardInvoices={creditCardInvoices}
-              recurringTransactions={recurring}
-              members={members}
-              startDate={startDate}
-              endDate={endDate}
-            />
-          </TabsContent>
-        </Tabs>
+        {/* Seção 3 — Meus Limites */}
+        <BudgetOverview budgets={budgets} categories={categories} transactions={transactions} />
       </div>
     </AppLayout>
   );
