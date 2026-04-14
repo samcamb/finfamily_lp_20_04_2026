@@ -1,113 +1,60 @@
 
 
-# Plano: Refatoração UX Inspirada no Organizze
+# Plano: Saldos Dinâmicos, Criador nos Lançamentos, e Filtros nos Relatórios
 
-## Resumo
+## Problema Central
 
-Simplificação visual do FinFamily inspirada no Organizze: navegação limpa, dashboard focado em saldos/faturas/limites, tela de lançamentos com filtros avançados e formulário otimizado estilo Organizze, com ícones de "joia" para status pago/pendente.
+Os saldos das contas bancárias/carteiras são estáticos (vêm do campo `balance` da tabela). Quando o usuário cria, edita ou troca o método de pagamento de uma transação, o saldo não se altera. O sistema precisa calcular saldos dinamicamente a partir das transações.
 
----
-
-## PASSO 1: Navegação (AppSidebar + MobileNav)
-
-**Arquivos:** `src/components/layout/AppSidebar.tsx`, `src/components/layout/MobileNav.tsx`
-
-Alterar `mainNavItems`:
-- "Dashboard" → "Visão Geral" (LayoutDashboard, /dashboard)
-- "Transações" → "Lançamentos" (Receipt, /transactions)
-- Remover "Faturas" e "Projeção" do menu
-- Manter: "Limites de Gastos" (novo item, /budgets — ou redireciona para dashboard com tab), "Metas" (/goals), "Configurações" (/settings)
-- Adicionar "Relatórios" (BarChart3, /reports — redireciona para dashboard overview por enquanto)
-
-MobileNav: mesma lógica — Home (Visão Geral), Lançamentos, Limites, Metas.
-
-As rotas /forecast e /invoices continuam existindo no App.tsx (não quebrar links internos), apenas são removidas da navegação visível.
+Além disso: lançamentos do webhook não mostram quem criou, e a página de Relatórios não tem filtros.
 
 ---
 
-## PASSO 2: Dashboard "Visão Geral" (Dashboard.tsx + DashboardOverview.tsx)
+## 1. Saldos Dinâmicos no Dashboard
 
-**Arquivos:** `src/pages/Dashboard.tsx`, `src/components/dashboard/DashboardOverview.tsx`
+**Arquivo:** `src/pages/Dashboard.tsx`
 
-Remover as abas (Tabs). O dashboard vira uma página única com 3 seções claras:
+Ao invés de usar `acc.balance` diretamente, calcular o saldo de cada conta/carteira assim:
 
-### Seção 1 — "Minhas Contas" (Card)
-- Header: "Saldo Geral: R$ X.XXX" (soma bancos + carteiras)
-- Lista cada banco com nome e saldo individual (clicável → navega para /transactions?account=ID)
-- Lista cada carteira com nome e saldo
+```
+Saldo real = balance_inicial (campo balance da tabela) 
+           + soma(transações income pagas dessa conta) 
+           - soma(transações expense pagas dessa conta)
+```
 
-### Seção 2 — "Meus Cartões" (Card)
-- Header: "Total Faturas: R$ X.XXX" (soma faturas do mês)
-- Lista cada cartão com nome e valor da fatura do mês (clicável → abre página de fatura do cartão com visual similar a Organizze: saldo anterior, fatura atual, fechamento, vencimento, valor, botão pagar, lançamentos)
+Buscar todas as transações `is_paid = true` agrupadas por `payment_method_id` e computar o saldo dinâmico. Isso resolve o problema de trocar o tipo de conta e o saldo não mudar.
 
-### Seção 3 — "Meus Limites" (BudgetOverview existente)
-- Mantém as barras de progresso por categoria com gasto vs limite
+Criar um hook `useAccountBalances.ts` que:
+- Busca todas as transações pagas do household (sem filtro de data)
+- Agrupa por `payment_method_id`
+- Calcula income - expense por conta
+- Retorna um mapa `{ [accountId]: calculatedBalance }`
 
-Remover: MonthlyEvolutionChart, CategoryPieChart, DashboardWealth tab, DashboardByMember tab, DashboardBills tab, últimas transações. Esses componentes NÃO são deletados, apenas deixam de ser importados no Dashboard.
-
----
-
-## PASSO 3: Página de Fatura Individual (Nova rota/componente)
-
-**Novo arquivo:** `src/pages/InvoiceDetail.tsx`
-**Nova rota:** `/invoices/:cardId` no App.tsx
-
-Inspirado no Organizze (screenshots):
-- Header: Logo cartão + nome + badge (FATURA ABERTA / FECHADA / PAGA)
-- "Fatura [Mês Ano]"
-- Box: Saldo mês anterior | Fatura atual | Fechamento
-- Box: Vencimento | Valor da Fatura + botão PAGAR
-- Seção "Lançamentos" com filtro e lista de transações do cartão naquele período
-- Navegação < mês > para trocar período
-- Reutiliza `useCreditCardInvoices` e `PayInvoiceDialog` existentes
+O Dashboard usa esse mapa para exibir saldos reais.
 
 ---
 
-## PASSO 4: Tela "Lançamentos" (Transactions.tsx + TransactionList + TransactionDialog + TransactionFilters)
+## 2. Mostrar Criador nas Listas
 
-### 4a. Página Transactions.tsx
-- Renomear título para "Lançamentos"
-- Adicionar MonthPicker no header (como o Organizze: < Abril 2026 >) para navegar entre meses — substituir o select de período
-- Suportar query param `?account=ID` para filtrar por banco ao clicar no dashboard
-- Manter cards de resumo (Receitas/Despesas/Saldo)
+**Arquivos:** `src/components/transactions/TransactionList.tsx`, `src/pages/InvoiceDetail.tsx`
 
-### 4b. TransactionFilters.tsx — Filtros avançados
-- Substituir o select de período pelo MonthPicker no header
-- Adicionar filtros: Banco/Cartão (select com payment methods), Categoria, Membro
-- Adicionar campo de busca (Input com ícone Search) — filtra por descrição, valor
-- Adicionar botões de ordenação: por data, por valor (asc/desc) — como controle de tabela
-
-### 4c. TransactionList.tsx — Lista melhorada
-- Manter colunas: Descrição, Categoria, Conta/Cartão, Data, Valor
-- Adicionar coluna de Status com ícone "joia":
-  - ThumbsDown cinza = Não pago (clicável)
-  - ThumbsUp verde = Pago (clicável para reverter)
-  - Ao clicar, faz update direto `is_paid` via supabase (como já faz DashboardBills)
-- Mostrar ícone de RefreshCw para despesas fixas/recorrentes
-- Mostrar badge "X/Y" para parcelas (já existe)
-- Headers clicáveis para ordenar (data, valor, descrição)
-- Mostrar saldo e previsto no rodapé (como Organizze: "saldo: X / previsto: Y")
-
-### 4d. TransactionDialog.tsx — Formulário reorganizado
-Ordem dos campos:
-1. **Descrição** (obrigatório, já está no topo — manter)
-2. **Valor (R$)** + **Data** (lado a lado)
-3. **Conta/Cartão** (select unificado, com ícones) + **Categoria** (select com ícones, lado a lado)
-4. **Repetir**: toggle entre "é uma despesa fixa" e "é um lançamento parcelado em"
-   - Se fixa: select de frequência (Mensal, Trimestral, Semestral, Anual)
-   - Se parcelado: input de quantidade + select de período (Semanas, Meses — padrão Meses)
-5. **Status**: ícone ThumbsUp verde (pago) / ThumbsDown cinza (não pago) — toggle simples
-6. **Link comprovante** (opcional, já existe)
-
-Remover os quick date buttons (simplificar). Campos lado a lado em desktop, empilhados em mobile.
+- Na `TransactionList`, exibir o `profile.first_name` ao lado da descrição (badge sutil ou texto pequeno), para saber se foi Samuel ou Priscila
+- Na `InvoiceDetail`, fazer o mesmo para cada lançamento da fatura (já temos `created_by_profile_id` na query)
+- Na InvoiceDetail, fazer join com profiles para buscar o nome
 
 ---
 
-## PASSO 5: App.tsx — Ajustes de rotas
+## 3. Filtros na Página de Relatórios
 
-- Manter todas as rotas existentes (não quebrar nada)
-- Adicionar rota `/invoices/:cardId` → `InvoiceDetail`
-- `/forecast` e `/invoices` continuam funcionando, só saem do menu
+**Arquivo:** `src/pages/Reports.tsx`
+
+Adicionar os mesmos filtros da página de Lançamentos:
+- Filtro por membro (quem criou)
+- Filtro por categoria
+- Filtro por conta/cartão
+- Campo de busca
+
+Reutilizar o componente `TransactionFilters` existente, passando os dados do `useMembers`, `useCategories`, `useAllPaymentMethods`. Aplicar os filtros nas transações antes de passar para os gráficos.
 
 ---
 
@@ -115,21 +62,15 @@ Remover os quick date buttons (simplificar). Campos lado a lado em desktop, empi
 
 | Arquivo | Ação |
 |---------|------|
-| `src/components/layout/AppSidebar.tsx` | Renomear itens, remover Faturas/Projeção |
-| `src/components/layout/MobileNav.tsx` | Mesma lógica |
-| `src/pages/Dashboard.tsx` | Remover tabs, simplificar para 3 seções |
-| `src/components/dashboard/DashboardOverview.tsx` | Refatorar para Contas + Cartões + Limites |
-| `src/pages/InvoiceDetail.tsx` | **Novo** — página de fatura individual estilo Organizze |
-| `src/pages/Transactions.tsx` | Renomear, MonthPicker, suporte a filtro por account |
-| `src/components/transactions/TransactionFilters.tsx` | Busca, filtro por banco/cartão, ordenação |
-| `src/components/transactions/TransactionList.tsx` | Ícone joia pago/pendente clicável, ordenação |
-| `src/components/transactions/TransactionDialog.tsx` | Reorganizar campos, opção fixa/parcelada |
-| `src/App.tsx` | Adicionar rota `/invoices/:cardId` |
+| `src/hooks/useAccountBalances.ts` | **Novo** — calcula saldos dinâmicos |
+| `src/pages/Dashboard.tsx` | Usar saldos dinâmicos |
+| `src/components/transactions/TransactionList.tsx` | Mostrar nome do criador |
+| `src/pages/InvoiceDetail.tsx` | Mostrar nome do criador + join profiles |
+| `src/pages/Reports.tsx` | Adicionar filtros (membro, categoria, conta, busca) |
 
 ## O que NÃO muda
 
 - Nenhuma tabela no banco
 - Nenhuma edge function
-- Nenhum hook de dados
-- Componentes removidos da tela continuam no repositório (DashboardWealth, DashboardByMember, MonthlyEvolutionChart, etc.)
+- Nenhum hook existente (apenas novo hook)
 
