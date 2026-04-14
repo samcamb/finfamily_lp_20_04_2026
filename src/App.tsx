@@ -19,6 +19,7 @@ import Budgets from "./pages/Budgets";
 import Reports from "./pages/Reports";
 import NotFound from "./pages/NotFound";
 import Admin from "./pages/Admin";
+import NewAccount from "./pages/NewAccount";
 
 const queryClient = new QueryClient();
 
@@ -33,6 +34,7 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/novo" element={<NewAccount />} />
               <Route path="/onboarding" element={<Onboarding />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/transactions" element={<Transactions />} />
