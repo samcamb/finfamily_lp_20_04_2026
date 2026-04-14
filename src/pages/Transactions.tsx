@@ -1,31 +1,90 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { useTransactions, PeriodFilter, Transaction } from '@/hooks/useTransactions';
+import { useTransactions, Transaction } from '@/hooks/useTransactions';
 import { useCategories } from '@/hooks/useCategories';
 import { useMembers } from '@/hooks/useMembers';
+import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { TransactionFilters } from '@/components/transactions/TransactionFilters';
 import { TransactionList } from '@/components/transactions/TransactionList';
 import { TransactionDialog } from '@/components/transactions/TransactionDialog';
 import { TransferDialog } from '@/components/transactions/TransferDialog';
+import { MonthPicker } from '@/components/ui/month-picker';
 import { Button } from '@/components/ui/button';
 import { Plus, ArrowRightLeft } from 'lucide-react';
+import { startOfMonth, endOfMonth, format } from 'date-fns';
+import { supabase } from '@/integrations/supabase/client';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function Transactions() {
-  const [period, setPeriod] = useState<PeriodFilter>('this-month');
+  const [searchParams] = useSearchParams();
+  const now = new Date();
+  const [selectedMonth, setSelectedMonth] = useState({
+    month: now.getMonth(),
+    year: now.getFullYear(),
+  });
+
   const [memberId, setMemberId] = useState<string>('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [paymentMethodId, setPaymentMethodId] = useState<string>(searchParams.get('account') || '');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortField, setSortField] = useState<'date' | 'amount' | 'description'>('date');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
+  const startDate = format(startOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
+  const endDate = format(endOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
+
   const { transactions, isLoading, summary, createTransaction, updateTransaction, deleteTransaction } = useTransactions({
-    period,
+    period: 'custom',
+    startDate,
+    endDate,
     memberId: memberId || undefined,
     categoryId: categoryId || undefined,
   });
 
   const { categories } = useCategories();
   const { members } = useMembers();
+  const { accounts, cards, wallets } = useAllPaymentMethods();
+  const queryClient = useQueryClient();
+
+  // Filter and sort
+  const filteredTransactions = useMemo(() => {
+    let result = [...transactions];
+
+    // Filter by payment method
+    if (paymentMethodId) {
+      result = result.filter(t => t.payment_method_id === paymentMethodId);
+    }
+
+    // Search
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(t =>
+        (t.description || '').toLowerCase().includes(q) ||
+        (t.category?.name || '').toLowerCase().includes(q) ||
+        String(t.amount).includes(q)
+      );
+    }
+
+    // Sort
+    result.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'date') {
+        cmp = a.date.localeCompare(b.date);
+      } else if (sortField === 'amount') {
+        cmp = Number(a.amount) - Number(b.amount);
+      } else if (sortField === 'description') {
+        cmp = (a.description || '').localeCompare(b.description || '');
+      }
+      return sortDirection === 'asc' ? cmp : -cmp;
+    });
+
+    return result;
+  }, [transactions, paymentMethodId, searchQuery, sortField, sortDirection]);
 
   const handleEdit = (transaction: Transaction) => {
     setEditingTransaction(transaction);
@@ -36,6 +95,11 @@ export default function Transactions() {
     await deleteTransaction.mutateAsync(id);
   };
 
+  const handleTogglePaid = async (id: string, currentIsPaid: boolean) => {
+    await supabase.from('transactions').update({ is_paid: !currentIsPaid }).eq('id', id);
+    queryClient.invalidateQueries({ queryKey: ['transactions'] });
+  };
+
   const handleCloseDialog = (open?: boolean) => {
     if (open === false || open === undefined) {
       setDialogOpen(false);
@@ -43,22 +107,30 @@ export default function Transactions() {
     }
   };
 
+  const handleSort = (field: 'date' | 'amount' | 'description') => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('desc');
+    }
+  };
+
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Transações</h1>
+            <h1 className="text-2xl font-bold">Lançamentos</h1>
             <p className="text-muted-foreground">Gerencie suas receitas e despesas</p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setTransferDialogOpen(true)}>
-              <ArrowRightLeft className="h-4 w-4 mr-2" />
-              Transferir
+          <div className="flex items-center gap-2">
+            <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+            <Button variant="outline" size="icon" onClick={() => setTransferDialogOpen(true)}>
+              <ArrowRightLeft className="h-4 w-4" />
             </Button>
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Nova Transação
+            <Button size="icon" onClick={() => setDialogOpen(true)}>
+              <Plus className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -83,22 +155,31 @@ export default function Transactions() {
 
         {/* Filters */}
         <TransactionFilters
-          period={period}
-          onPeriodChange={setPeriod}
           memberId={memberId}
           onMemberChange={setMemberId}
           categoryId={categoryId}
           onCategoryChange={setCategoryId}
+          paymentMethodId={paymentMethodId}
+          onPaymentMethodChange={setPaymentMethodId}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
           members={members}
           categories={categories}
+          accounts={accounts}
+          cards={cards}
+          wallets={wallets}
         />
 
         {/* Transaction List */}
         <TransactionList
-          transactions={transactions}
+          transactions={filteredTransactions}
           isLoading={isLoading}
           onEdit={handleEdit}
           onDelete={handleDelete}
+          onTogglePaid={handleTogglePaid}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          onSort={handleSort}
         />
 
         {/* Transaction Dialog */}
@@ -118,7 +199,6 @@ export default function Transactions() {
           isSubmitting={createTransaction.isPending || updateTransaction.isPending}
         />
 
-        {/* Transfer Dialog */}
         <TransferDialog
           open={transferDialogOpen}
           onOpenChange={setTransferDialogOpen}

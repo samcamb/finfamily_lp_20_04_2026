@@ -2,9 +2,8 @@ import { Transaction } from '@/hooks/useTransactions';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet, FileText, Clock, CheckCircle } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet, FileText, ThumbsUp, ThumbsDown, RefreshCw, ArrowUp, ArrowDown } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { renderCategoryIcon } from '@/components/ui/icon-picker';
@@ -28,38 +27,38 @@ interface TransactionListProps {
   isLoading: boolean;
   onEdit: (transaction: Transaction) => void;
   onDelete: (id: string) => void;
+  onTogglePaid?: (id: string, currentIsPaid: boolean) => void;
+  sortField?: 'date' | 'amount' | 'description';
+  sortDirection?: 'asc' | 'desc';
+  onSort?: (field: 'date' | 'amount' | 'description') => void;
 }
 
-export function TransactionList({ transactions, isLoading, onEdit, onDelete }: TransactionListProps) {
+export function TransactionList({ transactions, isLoading, onEdit, onDelete, onTogglePaid, sortField, sortDirection, onSort }: TransactionListProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { accounts, cards, wallets } = useAllPaymentMethods();
 
   const getPaymentMethodName = (transaction: Transaction) => {
     if (!transaction.payment_method_id || !transaction.payment_method_type) return null;
-    
     switch (transaction.payment_method_type) {
-      case 'bank_account':
-        return accounts.find(a => a.id === transaction.payment_method_id)?.name;
-      case 'credit_card':
-        return cards.find(c => c.id === transaction.payment_method_id)?.name;
-      case 'wallet':
-        return wallets.find(w => w.id === transaction.payment_method_id)?.name;
-      default:
-        return null;
+      case 'bank_account': return accounts.find(a => a.id === transaction.payment_method_id)?.name;
+      case 'credit_card': return cards.find(c => c.id === transaction.payment_method_id)?.name;
+      case 'wallet': return wallets.find(w => w.id === transaction.payment_method_id)?.name;
+      default: return null;
     }
   };
 
   const getPaymentMethodIcon = (type: 'bank_account' | 'credit_card' | 'wallet' | null) => {
     switch (type) {
-      case 'bank_account':
-        return <Building2 className="h-3 w-3" />;
-      case 'credit_card':
-        return <CreditCard className="h-3 w-3" />;
-      case 'wallet':
-        return <Wallet className="h-3 w-3" />;
-      default:
-        return null;
+      case 'bank_account': return <Building2 className="h-3 w-3" />;
+      case 'credit_card': return <CreditCard className="h-3 w-3" />;
+      case 'wallet': return <Wallet className="h-3 w-3" />;
+      default: return null;
     }
+  };
+
+  const SortIcon = ({ field }: { field: 'date' | 'amount' | 'description' }) => {
+    if (sortField !== field) return null;
+    return sortDirection === 'asc' ? <ArrowUp className="h-3 w-3 ml-1" /> : <ArrowDown className="h-3 w-3 ml-1" />;
   };
 
   if (isLoading) {
@@ -68,7 +67,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
         <div className="p-4 space-y-4">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex items-center gap-4">
-              <Skeleton className="h-10 w-10 rounded-full" />
+              <Skeleton className="h-8 w-8 rounded-full" />
               <div className="space-y-2 flex-1">
                 <Skeleton className="h-4 w-1/3" />
                 <Skeleton className="h-3 w-1/4" />
@@ -92,52 +91,83 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Descrição</TableHead>
+                <TableHead className="w-10">Status</TableHead>
+                <TableHead
+                  className={cn("cursor-pointer select-none", onSort && "hover:text-foreground")}
+                  onClick={() => onSort?.('description')}
+                >
+                  <span className="flex items-center">Descrição<SortIcon field="description" /></span>
+                </TableHead>
                 <TableHead className="hidden sm:table-cell">Categoria</TableHead>
                 <TableHead className="hidden lg:table-cell">Conta</TableHead>
-                <TableHead className="hidden md:table-cell">Membro</TableHead>
-                <TableHead className="hidden sm:table-cell">Data</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
+                <TableHead
+                  className={cn("hidden sm:table-cell cursor-pointer select-none", onSort && "hover:text-foreground")}
+                  onClick={() => onSort?.('date')}
+                >
+                  <span className="flex items-center">Data<SortIcon field="date" /></span>
+                </TableHead>
+                <TableHead
+                  className={cn("text-right cursor-pointer select-none", onSort && "hover:text-foreground")}
+                  onClick={() => onSort?.('amount')}
+                >
+                  <span className="flex items-center justify-end">Valor<SortIcon field="amount" /></span>
+                </TableHead>
                 <TableHead className="w-10"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-            {transactions.map((transaction) => (
-                <TableRow 
-                  key={transaction.id} 
+              {transactions.map((transaction) => (
+                <TableRow
+                  key={transaction.id}
                   className={cn(
                     !transaction.is_paid ? 'bg-warning/5' : '',
                     'cursor-pointer hover:bg-muted/50 transition-colors'
                   )}
                   onClick={() => onEdit(transaction)}
                 >
+                  {/* Status column - thumbs */}
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => onTogglePaid?.(transaction.id, transaction.is_paid)}
+                          className="p-1 rounded hover:bg-muted transition-colors"
+                        >
+                          {transaction.is_paid ? (
+                            <ThumbsUp className="h-4 w-4 text-success" />
+                          ) : (
+                            <ThumbsDown className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{transaction.is_paid ? 'Pago' : 'Pendente'}</TooltipContent>
+                    </Tooltip>
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
+                          {/* Recurring icon */}
+                          {transaction.recurring_transaction_id && (
+                            <Tooltip>
+                              <TooltipTrigger><RefreshCw className="h-3.5 w-3.5 text-primary" /></TooltipTrigger>
+                              <TooltipContent>Conta Fixa</TooltipContent>
+                            </Tooltip>
+                          )}
                           {/* Installment badge */}
                           {transaction.installment_total && transaction.installment_total > 1 && (
                             <Badge variant="outline" className="text-xs font-normal">
                               {transaction.installment_number}/{transaction.installment_total}
                             </Badge>
                           )}
-                          {/* Paid/Pending status */}
-                          {!transaction.is_paid ? (
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <Clock className="h-4 w-4 text-warning" />
-                              </TooltipTrigger>
-                              <TooltipContent>Pendente</TooltipContent>
-                            </Tooltip>
-                          ) : null}
                           {/* Receipt link */}
                           {transaction.receipt_url && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <a 
-                                  href={transaction.receipt_url} 
-                                  target="_blank" 
+                                <a
+                                  href={transaction.receipt_url}
+                                  target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-primary hover:text-primary/80"
                                   onClick={(e) => e.stopPropagation()}
@@ -178,17 +208,6 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
                       );
                     })()}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-6 w-6">
-                        <AvatarImage src={transaction.profile?.avatar_url || undefined} />
-                        <AvatarFallback className="text-xs">
-                          {transaction.profile?.first_name?.[0]?.toUpperCase() || '?'}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm">{transaction.profile?.first_name || 'Desconhecido'}</span>
-                    </div>
-                  </TableCell>
                   <TableCell className="hidden sm:table-cell text-muted-foreground">
                     {new Date(transaction.date).toLocaleDateString('pt-BR')}
                   </TableCell>
@@ -209,7 +228,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete }: T
                           <Pencil className="h-4 w-4 mr-2" />
                           Editar
                         </DropdownMenuItem>
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           onClick={() => setDeleteId(transaction.id)}
                           className="text-destructive focus:text-destructive"
                         >
