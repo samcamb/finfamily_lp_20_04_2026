@@ -149,7 +149,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                         <div className="flex items-center gap-2">
                           <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
                           {/* Recurring icon */}
-                          {transaction.recurring_transaction_id && (
+                          {(transaction as any).recurring_transaction_id && (
                             <Tooltip>
                               <TooltipTrigger><RefreshCw className="h-3.5 w-3.5 text-primary" /></TooltipTrigger>
                               <TooltipContent>Conta Fixa</TooltipContent>
