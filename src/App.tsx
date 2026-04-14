@@ -14,6 +14,9 @@ import Transactions from "./pages/Transactions";
 import Goals from "./pages/Goals";
 import Forecast from "./pages/Forecast";
 import Invoices from "./pages/Invoices";
+import InvoiceDetail from "./pages/InvoiceDetail";
+import Budgets from "./pages/Budgets";
+import Reports from "./pages/Reports";
 import NotFound from "./pages/NotFound";
 import Admin from "./pages/Admin";
 
@@ -36,6 +39,9 @@ const App = () => (
               <Route path="/goals" element={<Goals />} />
               <Route path="/forecast" element={<Forecast />} />
               <Route path="/invoices" element={<Invoices />} />
+              <Route path="/invoices/:cardId" element={<InvoiceDetail />} />
+              <Route path="/budgets" element={<Budgets />} />
+              <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<NotFound />} />

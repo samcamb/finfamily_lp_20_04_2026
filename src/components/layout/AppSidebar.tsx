@@ -1,4 +1,4 @@
-import { LayoutDashboard, Receipt, Settings, LogOut, Target, TrendingUp, CreditCard } from "lucide-react";
+import { LayoutDashboard, Receipt, Settings, LogOut, Target, PieChart, Gauge } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Sidebar,
@@ -20,11 +20,11 @@ import { cn } from "@/lib/utils";
 import finFamilyLogo from "@/assets/FinFamily_logo_quadrado.png";
 
 const mainNavItems = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Transações", url: "/transactions", icon: Receipt },
-  { title: "Faturas", url: "/invoices", icon: CreditCard },
+  { title: "Visão Geral", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Lançamentos", url: "/transactions", icon: Receipt },
+  { title: "Limites de Gastos", url: "/budgets", icon: Gauge },
   { title: "Metas", url: "/goals", icon: Target },
-  { title: "Projeção", url: "/forecast", icon: TrendingUp },
+  { title: "Relatórios", url: "/reports", icon: PieChart },
   { title: "Configurações", url: "/settings", icon: Settings },
 ];
 
@@ -65,7 +65,6 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Theme Toggle */}
         <SidebarGroup>
           <SidebarGroupLabel>Aparência</SidebarGroupLabel>
           <SidebarGroupContent>
