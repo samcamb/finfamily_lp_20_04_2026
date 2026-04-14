@@ -159,7 +159,12 @@ export default function InvoiceDetail() {
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="font-medium text-sm truncate">{t.description || 'Sem descrição'}</p>
+                             <p className="font-medium text-sm truncate">{t.description || 'Sem descrição'}</p>
+                              {t.profile?.first_name && (
+                                <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0 shrink-0">
+                                  {t.profile.first_name}
+                                </Badge>
+                              )}
                               {t.installment_total && t.installment_total > 1 && (
                                 <Badge variant="outline" className="text-xs shrink-0">
                                   {t.installment_number}/{t.installment_total}

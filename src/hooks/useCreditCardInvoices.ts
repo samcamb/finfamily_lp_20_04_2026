@@ -28,7 +28,8 @@ export interface CreditCardInvoice {
     installment_number?: number | null;
     installment_total?: number | null;
     is_paid: boolean;
-    created_by_profile_id?: string | null; // <--- NOVO CAMPO
+    created_by_profile_id?: string | null;
+    profile?: { first_name: string | null } | null;
   }[];
   total: number;
   isOpen: boolean;
@@ -70,7 +71,8 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           .select(`
             id, amount, description, date, is_paid,
             installment_number, installment_total, created_by_profile_id,
-            category:categories(name, icon)
+            category:categories(name, icon),
+            profile:profiles!transactions_created_by_profile_id_fkey(first_name)
           `)
           .eq('household_id', profile.household_id)
           .eq('payment_method_id', card.id)
@@ -96,6 +98,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           transactions: (transactions || []).map(t => ({
             ...t,
             category: t.category as { name: string; icon: string } | null,
+            profile: t.profile as { first_name: string | null } | null,
           })),
           total,
           isOpen,
