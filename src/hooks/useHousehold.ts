@@ -6,6 +6,7 @@ export interface Household {
   id: string;
   name: string;
   plan_tier: 'free' | 'pro';
+  monthly_salary: number;
   created_at: string;
   updated_at: string;
 }
@@ -33,7 +34,6 @@ export function useHousehold() {
 
   const createHousehold = useMutation({
     mutationFn: async (name: string) => {
-      // Create household with created_by to satisfy RLS policy
       const { data: newHousehold, error: householdError } = await supabase
         .from('households')
         .insert({ name, created_by: profile?.id })
@@ -42,7 +42,6 @@ export function useHousehold() {
       
       if (householdError) throw householdError;
 
-      // Link profile to household
       const { error: profileError } = await supabase
         .from('profiles')
         .update({ household_id: newHousehold.id })
@@ -50,14 +49,12 @@ export function useHousehold() {
       
       if (profileError) throw profileError;
 
-      // Add user as admin
       const { error: roleError } = await supabase
         .from('user_roles')
         .insert({ user_id: profile?.id, role: 'admin' });
       
       if (roleError) throw roleError;
 
-      // Create default categories
       const defaultCategories = [
         { name: 'Alimentação', icon: 'utensils', type: 'expense' as const, household_id: newHousehold.id },
         { name: 'Transporte', icon: 'car', type: 'expense' as const, household_id: newHousehold.id },
@@ -80,10 +77,25 @@ export function useHousehold() {
     }
   });
 
+  const updateSalary = useMutation({
+    mutationFn: async (monthly_salary: number) => {
+      if (!profile?.household_id) throw new Error('No household');
+      const { error } = await supabase
+        .from('households')
+        .update({ monthly_salary } as any)
+        .eq('id', profile.household_id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['household'] });
+    }
+  });
+
   return {
     household,
     isLoading,
     error,
-    createHousehold
+    createHousehold,
+    updateSalary
   };
 }

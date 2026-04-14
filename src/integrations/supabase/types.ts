@@ -95,6 +95,7 @@ export type Database = {
       }
       category_budgets: {
         Row: {
+          budget_percentage: number | null
           category_id: string
           created_at: string | null
           household_id: string
@@ -103,6 +104,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          budget_percentage?: number | null
           category_id: string
           created_at?: string | null
           household_id: string
@@ -111,6 +113,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          budget_percentage?: number | null
           category_id?: string
           created_at?: string | null
           household_id?: string
@@ -274,6 +277,7 @@ export type Database = {
           created_by: string | null
           id: string
           is_authorized: boolean
+          monthly_salary: number | null
           name: string
           plan_tier: Database["public"]["Enums"]["plan_tier"]
           updated_at: string
@@ -283,6 +287,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_authorized?: boolean
+          monthly_salary?: number | null
           name: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
           updated_at?: string
@@ -292,6 +297,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_authorized?: boolean
+          monthly_salary?: number | null
           name?: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
           updated_at?: string
