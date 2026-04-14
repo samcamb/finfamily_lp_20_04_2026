@@ -1,91 +1,113 @@
 
 
-# Plano: Melhorias em Categorias, Transações, Bancos e Orçamento Mensal
+# Plano: Refatoração UX Inspirada no Organizze
 
 ## Resumo
 
-Seis melhorias no app: (1) seletor de ícones ao criar/editar categorias, (2) exibir ícones das categorias nas listagens, (3) descrição obrigatória e no topo do dialog de transação, (4) campo de data do saldo no cadastro de banco, (5) limite mensal por categoria com nova tabela, (6) resumo de orçamento no dashboard.
+Simplificação visual do FinFamily inspirada no Organizze: navegação limpa, dashboard focado em saldos/faturas/limites, tela de lançamentos com filtros avançados e formulário otimizado estilo Organizze, com ícones de "joia" para status pago/pendente.
 
 ---
 
-## 1. Seletor de ícones nas categorias
+## PASSO 1: Navegação (AppSidebar + MobileNav)
 
-**Arquivo:** `src/components/settings/CategoriesSettings.tsx`
+**Arquivos:** `src/components/layout/AppSidebar.tsx`, `src/components/layout/MobileNav.tsx`
 
-Adicionar um grid de ícones Lucide pré-definidos (ex: ShoppingCart, Utensils, Car, Home, Heart, Briefcase, Gamepad2, GraduationCap, Plane, Smartphone, Zap, Droplets, Stethoscope, Gift, Music, Dumbbell, Baby, Dog, Scissors, Bus) no dialog de criação/edição. O usuário clica no ícone desejado e ele é salvo no campo `icon` da categoria.
+Alterar `mainNavItems`:
+- "Dashboard" → "Visão Geral" (LayoutDashboard, /dashboard)
+- "Transações" → "Lançamentos" (Receipt, /transactions)
+- Remover "Faturas" e "Projeção" do menu
+- Manter: "Limites de Gastos" (novo item, /budgets — ou redireciona para dashboard com tab), "Metas" (/goals), "Configurações" (/settings)
+- Adicionar "Relatórios" (BarChart3, /reports — redireciona para dashboard overview por enquanto)
 
-Na lista de categorias, renderizar o ícone Lucide dinâmico ao invés do genérico TrendingUp/TrendingDown.
+MobileNav: mesma lógica — Home (Visão Geral), Lançamentos, Limites, Metas.
 
-**Novo componente:** `src/components/ui/icon-picker.tsx` — grid com ~20 ícones comuns, cada um clicável, com destaque no selecionado.
-
----
-
-## 2. Ícones nas listagens de categorias e transações
-
-**Arquivos:** `src/components/settings/CategoriesSettings.tsx`, `src/components/transactions/TransactionList.tsx`, `src/components/transactions/TransactionDialog.tsx`
-
-Criar helper `renderCategoryIcon(iconName)` que mapeia o nome do ícone para o componente Lucide. Usar na lista de categorias, na lista de transações e no select de categorias do dialog de transação.
+As rotas /forecast e /invoices continuam existindo no App.tsx (não quebrar links internos), apenas são removidas da navegação visível.
 
 ---
 
-## 3. Descrição obrigatória e no topo
+## PASSO 2: Dashboard "Visão Geral" (Dashboard.tsx + DashboardOverview.tsx)
 
-**Arquivo:** `src/components/transactions/TransactionDialog.tsx`
+**Arquivos:** `src/pages/Dashboard.tsx`, `src/components/dashboard/DashboardOverview.tsx`
 
-- Mover o campo `description` para ser o primeiro campo do formulário (antes de `amount`)
-- Alterar o schema: `description: z.string().min(1, 'Descrição é obrigatória').max(255)`
-- Mudar o label de "Descrição (opcional)" para "Descrição *"
-- Trocar `Textarea` por `Input` simples para agilizar
+Remover as abas (Tabs). O dashboard vira uma página única com 3 seções claras:
 
-**Cuidado:** Não alterar nada na edge function `n8n-transaction-handler` — a descrição continua opcional no backend/n8n.
+### Seção 1 — "Minhas Contas" (Card)
+- Header: "Saldo Geral: R$ X.XXX" (soma bancos + carteiras)
+- Lista cada banco com nome e saldo individual (clicável → navega para /transactions?account=ID)
+- Lista cada carteira com nome e saldo
 
----
+### Seção 2 — "Meus Cartões" (Card)
+- Header: "Total Faturas: R$ X.XXX" (soma faturas do mês)
+- Lista cada cartão com nome e valor da fatura do mês (clicável → abre página de fatura do cartão com visual similar a Organizze: saldo anterior, fatura atual, fechamento, vencimento, valor, botão pagar, lançamentos)
 
-## 4. Campo de data do saldo no banco
+### Seção 3 — "Meus Limites" (BudgetOverview existente)
+- Mantém as barras de progresso por categoria com gasto vs limite
 
-**Arquivo:** `src/components/settings/BankAccountDialog.tsx`
-
-Adicionar campo "Data do saldo" (input date) ao formulário. Isso é apenas informativo para o usuário saber de quando é aquele saldo.
-
-**Migração:** Adicionar coluna `balance_date` (date, nullable) na tabela `bank_accounts`.
-
-O saldo (`balance`) já existe e já é usado nos cálculos do dashboard — não precisa mudar nada nos relatórios.
+Remover: MonthlyEvolutionChart, CategoryPieChart, DashboardWealth tab, DashboardByMember tab, DashboardBills tab, últimas transações. Esses componentes NÃO são deletados, apenas deixam de ser importados no Dashboard.
 
 ---
 
-## 5. Limite mensal por categoria (orçamento)
+## PASSO 3: Página de Fatura Individual (Nova rota/componente)
 
-**Migração:** Nova tabela `category_budgets`:
-```sql
-CREATE TABLE public.category_budgets (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_id uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
-  household_id uuid NOT NULL,
-  monthly_limit numeric NOT NULL DEFAULT 0,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
-);
-ALTER TABLE public.category_budgets ENABLE ROW LEVEL SECURITY;
--- RLS: mesmo padrão do household
-```
+**Novo arquivo:** `src/pages/InvoiceDetail.tsx`
+**Nova rota:** `/invoices/:cardId` no App.tsx
 
-**Arquivo:** `src/components/settings/CategoriesSettings.tsx` — adicionar campo "Limite mensal (R$)" no dialog de criação/edição de categoria.
-
-**Novo hook:** `src/hooks/useCategoryBudgets.ts` — CRUD para `category_budgets`.
+Inspirado no Organizze (screenshots):
+- Header: Logo cartão + nome + badge (FATURA ABERTA / FECHADA / PAGA)
+- "Fatura [Mês Ano]"
+- Box: Saldo mês anterior | Fatura atual | Fechamento
+- Box: Vencimento | Valor da Fatura + botão PAGAR
+- Seção "Lançamentos" com filtro e lista de transações do cartão naquele período
+- Navegação < mês > para trocar período
+- Reutiliza `useCreditCardInvoices` e `PayInvoiceDialog` existentes
 
 ---
 
-## 6. Resumo de orçamento no Dashboard
+## PASSO 4: Tela "Lançamentos" (Transactions.tsx + TransactionList + TransactionDialog + TransactionFilters)
 
-**Arquivo:** `src/components/dashboard/DashboardOverview.tsx`
+### 4a. Página Transactions.tsx
+- Renomear título para "Lançamentos"
+- Adicionar MonthPicker no header (como o Organizze: < Abril 2026 >) para navegar entre meses — substituir o select de período
+- Suportar query param `?account=ID` para filtrar por banco ao clicar no dashboard
+- Manter cards de resumo (Receitas/Despesas/Saldo)
 
-Adicionar seção "Orçamento do Mês" abaixo dos KPIs. Para cada categoria com limite definido, mostrar:
-- Nome + ícone da categoria
-- Barra de progresso (gasto / limite)
-- Valores: "R$ gasto / R$ limite"
-- Cor: verde (<80%), amarelo (80-100%), vermelho (>100%)
+### 4b. TransactionFilters.tsx — Filtros avançados
+- Substituir o select de período pelo MonthPicker no header
+- Adicionar filtros: Banco/Cartão (select com payment methods), Categoria, Membro
+- Adicionar campo de busca (Input com ícone Search) — filtra por descrição, valor
+- Adicionar botões de ordenação: por data, por valor (asc/desc) — como controle de tabela
 
-**Arquivo:** `src/pages/Dashboard.tsx` — passar `categoryBudgets` para o componente.
+### 4c. TransactionList.tsx — Lista melhorada
+- Manter colunas: Descrição, Categoria, Conta/Cartão, Data, Valor
+- Adicionar coluna de Status com ícone "joia":
+  - ThumbsDown cinza = Não pago (clicável)
+  - ThumbsUp verde = Pago (clicável para reverter)
+  - Ao clicar, faz update direto `is_paid` via supabase (como já faz DashboardBills)
+- Mostrar ícone de RefreshCw para despesas fixas/recorrentes
+- Mostrar badge "X/Y" para parcelas (já existe)
+- Headers clicáveis para ordenar (data, valor, descrição)
+- Mostrar saldo e previsto no rodapé (como Organizze: "saldo: X / previsto: Y")
+
+### 4d. TransactionDialog.tsx — Formulário reorganizado
+Ordem dos campos:
+1. **Descrição** (obrigatório, já está no topo — manter)
+2. **Valor (R$)** + **Data** (lado a lado)
+3. **Conta/Cartão** (select unificado, com ícones) + **Categoria** (select com ícones, lado a lado)
+4. **Repetir**: toggle entre "é uma despesa fixa" e "é um lançamento parcelado em"
+   - Se fixa: select de frequência (Mensal, Trimestral, Semestral, Anual)
+   - Se parcelado: input de quantidade + select de período (Semanas, Meses — padrão Meses)
+5. **Status**: ícone ThumbsUp verde (pago) / ThumbsDown cinza (não pago) — toggle simples
+6. **Link comprovante** (opcional, já existe)
+
+Remover os quick date buttons (simplificar). Campos lado a lado em desktop, empilhados em mobile.
+
+---
+
+## PASSO 5: App.tsx — Ajustes de rotas
+
+- Manter todas as rotas existentes (não quebrar nada)
+- Adicionar rota `/invoices/:cardId` → `InvoiceDetail`
+- `/forecast` e `/invoices` continuam funcionando, só saem do menu
 
 ---
 
@@ -93,19 +115,21 @@ Adicionar seção "Orçamento do Mês" abaixo dos KPIs. Para cada categoria com 
 
 | Arquivo | Ação |
 |---------|------|
-| `src/components/ui/icon-picker.tsx` | Novo componente |
-| `src/components/settings/CategoriesSettings.tsx` | Seletor de ícones + campo limite |
-| `src/components/transactions/TransactionDialog.tsx` | Descrição obrigatória e no topo |
-| `src/components/transactions/TransactionList.tsx` | Ícones das categorias |
-| `src/components/settings/BankAccountDialog.tsx` | Campo data do saldo |
-| `src/hooks/useCategoryBudgets.ts` | Novo hook |
-| `src/components/dashboard/DashboardOverview.tsx` | Seção orçamento |
-| `src/pages/Dashboard.tsx` | Passar budgets |
-| Migração SQL | `balance_date` + tabela `category_budgets` |
+| `src/components/layout/AppSidebar.tsx` | Renomear itens, remover Faturas/Projeção |
+| `src/components/layout/MobileNav.tsx` | Mesma lógica |
+| `src/pages/Dashboard.tsx` | Remover tabs, simplificar para 3 seções |
+| `src/components/dashboard/DashboardOverview.tsx` | Refatorar para Contas + Cartões + Limites |
+| `src/pages/InvoiceDetail.tsx` | **Novo** — página de fatura individual estilo Organizze |
+| `src/pages/Transactions.tsx` | Renomear, MonthPicker, suporte a filtro por account |
+| `src/components/transactions/TransactionFilters.tsx` | Busca, filtro por banco/cartão, ordenação |
+| `src/components/transactions/TransactionList.tsx` | Ícone joia pago/pendente clicável, ordenação |
+| `src/components/transactions/TransactionDialog.tsx` | Reorganizar campos, opção fixa/parcelada |
+| `src/App.tsx` | Adicionar rota `/invoices/:cardId` |
 
-## Segurança
+## O que NÃO muda
 
-- Edge functions (n8n, admin, telegram) **não serão alteradas**
-- RLS nas novas tabelas segue o padrão existente (household_id)
-- Descrição continua opcional no backend — só obrigatória no formulário UI
+- Nenhuma tabela no banco
+- Nenhuma edge function
+- Nenhum hook de dados
+- Componentes removidos da tela continuam no repositório (DashboardWealth, DashboardByMember, MonthlyEvolutionChart, etc.)
 
