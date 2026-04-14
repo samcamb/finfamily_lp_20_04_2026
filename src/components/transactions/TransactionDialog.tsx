@@ -1,30 +1,30 @@
-import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { renderCategoryIcon } from '@/components/ui/icon-picker';
-import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
-import { Transaction } from '@/hooks/useTransactions';
-import { Category } from '@/hooks/useCategories';
-import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
-import { format } from 'date-fns';
-import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { renderCategoryIcon } from "@/components/ui/icon-picker";
+import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
+import { Transaction } from "@/hooks/useTransactions";
+import { Category } from "@/hooks/useCategories";
+import { useAllPaymentMethods } from "@/hooks/usePaymentMethods";
+import { format } from "date-fns";
+import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown } from "lucide-react";
 
 const transactionSchema = z.object({
-  description: z.string().min(1, 'Descrição é obrigatória').max(255),
-  amount: z.coerce.number().positive('O valor deve ser positivo'),
-  date: z.string().min(1, 'Data é obrigatória'),
+  description: z.string().min(1, "Descrição é obrigatória").max(255),
+  amount: z.coerce.number().positive("O valor deve ser positivo"),
+  date: z.string().min(1, "Data é obrigatória"),
   category_id: z.string().optional(),
   payment_method_id: z.string().optional(),
   is_paid: z.boolean().default(true),
-  receipt_url: z.string().url().optional().or(z.literal('')),
+  receipt_url: z.string().url().optional().or(z.literal("")),
   installment_total: z.coerce.number().min(1).max(48).optional(),
-  repeat_type: z.enum(['none', 'fixed', 'installment']).default('none'),
-  frequency: z.enum(['monthly', 'quarterly', 'semiannual', 'annual']).default('monthly'),
+  repeat_type: z.enum(["none", "fixed", "installment"]).default("none"),
+  frequency: z.enum(["monthly", "quarterly", "semiannual", "annual"]).default("monthly"),
 });
 
 type TransactionFormData = z.infer<typeof transactionSchema>;
@@ -35,7 +35,7 @@ interface SubmitData {
   date: string;
   category_id?: string;
   payment_method_id?: string;
-  payment_method_type?: 'bank_account' | 'credit_card' | 'wallet';
+  payment_method_type?: "bank_account" | "credit_card" | "wallet";
   is_paid?: boolean;
   receipt_url?: string;
   installment_total?: number;
@@ -49,7 +49,7 @@ interface TransactionDialogProps {
   onSubmit?: (data: SubmitData) => Promise<void>;
   isSubmitting?: boolean;
   preselectedPaymentMethod?: {
-    type: 'bank_account' | 'credit_card' | 'wallet';
+    type: "bank_account" | "credit_card" | "wallet";
     id: string;
   };
 }
@@ -69,57 +69,57 @@ export function TransactionDialog({
     resolver: zodResolver(transactionSchema),
     defaultValues: {
       amount: 0,
-      description: '',
-      date: format(new Date(), 'yyyy-MM-dd'),
-      category_id: '',
-      payment_method_id: '',
+      description: "",
+      date: format(new Date(), "yyyy-MM-dd"),
+      category_id: "",
+      payment_method_id: "",
       is_paid: true,
-      receipt_url: '',
+      receipt_url: "",
       installment_total: 2,
-      repeat_type: 'none',
-      frequency: 'monthly',
+      repeat_type: "none",
+      frequency: "monthly",
     },
   });
 
-  const repeatType = form.watch('repeat_type');
+  const repeatType = form.watch("repeat_type");
 
   useEffect(() => {
     if (transaction) {
       form.reset({
         amount: Number(transaction.amount),
-        description: transaction.description || '',
+        description: transaction.description || "",
         date: transaction.date,
-        category_id: transaction.category_id || '',
-        payment_method_id: transaction.payment_method_id || '',
+        category_id: transaction.category_id || "",
+        payment_method_id: transaction.payment_method_id || "",
         is_paid: transaction.is_paid,
-        receipt_url: transaction.receipt_url || '',
+        receipt_url: transaction.receipt_url || "",
         installment_total: transaction.installment_total || 2,
-        repeat_type: transaction.installment_total && transaction.installment_total > 1 ? 'installment' : 'none',
-        frequency: 'monthly',
+        repeat_type: transaction.installment_total && transaction.installment_total > 1 ? "installment" : "none",
+        frequency: "monthly",
       });
     } else {
       form.reset({
         amount: 0,
-        description: '',
-        date: format(new Date(), 'yyyy-MM-dd'),
-        category_id: '',
-        payment_method_id: preselectedPaymentMethod?.id || '',
+        description: "",
+        date: format(new Date(), "yyyy-MM-dd"),
+        category_id: "",
+        payment_method_id: preselectedPaymentMethod?.id || "",
         is_paid: true,
-        receipt_url: '',
+        receipt_url: "",
         installment_total: 2,
-        repeat_type: 'none',
-        frequency: 'monthly',
+        repeat_type: "none",
+        frequency: "monthly",
       });
     }
   }, [transaction, form, preselectedPaymentMethod]);
 
   const handleSubmit = async (data: TransactionFormData) => {
-    let paymentMethodType: 'bank_account' | 'credit_card' | 'wallet' | undefined;
+    let paymentMethodType: "bank_account" | "credit_card" | "wallet" | undefined;
 
     if (data.payment_method_id) {
-      if (accounts.some(a => a.id === data.payment_method_id)) paymentMethodType = 'bank_account';
-      else if (cards.some(c => c.id === data.payment_method_id)) paymentMethodType = 'credit_card';
-      else if (wallets.some(w => w.id === data.payment_method_id)) paymentMethodType = 'wallet';
+      if (accounts.some((a) => a.id === data.payment_method_id)) paymentMethodType = "bank_account";
+      else if (cards.some((c) => c.id === data.payment_method_id)) paymentMethodType = "credit_card";
+      else if (wallets.some((w) => w.id === data.payment_method_id)) paymentMethodType = "wallet";
     }
 
     await onSubmit?.({
@@ -131,28 +131,31 @@ export function TransactionDialog({
       payment_method_type: paymentMethodType,
       is_paid: data.is_paid,
       receipt_url: data.receipt_url || undefined,
-      installment_total: data.repeat_type === 'installment' ? data.installment_total : undefined,
+      installment_total: data.repeat_type === "installment" ? data.installment_total : undefined,
     });
   };
 
-  const incomeCategories = categories.filter(c => c.type === 'income');
-  const expenseCategories = categories.filter(c => c.type === 'expense');
+  const incomeCategories = categories.filter((c) => c.type === "income");
+  const expenseCategories = categories.filter((c) => c.type === "expense");
 
-  const getPaymentMethodIcon = (type: 'bank_account' | 'credit_card' | 'wallet') => {
+  const getPaymentMethodIcon = (type: "bank_account" | "credit_card" | "wallet") => {
     switch (type) {
-      case 'bank_account': return <Building2 className="h-4 w-4 mr-2" />;
-      case 'credit_card': return <CreditCard className="h-4 w-4 mr-2" />;
-      case 'wallet': return <Wallet className="h-4 w-4 mr-2" />;
+      case "bank_account":
+        return <Building2 className="h-4 w-4 mr-2" />;
+      case "credit_card":
+        return <CreditCard className="h-4 w-4 mr-2" />;
+      case "wallet":
+        return <Wallet className="h-4 w-4 mr-2" />;
     }
   };
 
-  const isPaid = form.watch('is_paid');
+  const isPaid = form.watch("is_paid");
 
   return (
     <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={transaction ? 'Editar Lançamento' : 'Novo Lançamento'}
+      title={transaction ? "Editar Lançamento" : "Novo Lançamento"}
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
@@ -219,11 +222,17 @@ export function TransactionDialog({
                       {accounts.length > 0 && (
                         <>
                           <SelectItem value="header-bank" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center"><Building2 className="h-4 w-4 mr-2" />Contas</span>
+                            <span className="flex items-center">
+                              <Building2 className="h-4 w-4 mr-2" />
+                              Contas
+                            </span>
                           </SelectItem>
                           {accounts.map((acc) => (
                             <SelectItem key={acc.id} value={acc.id}>
-                              <span className="flex items-center">{getPaymentMethodIcon('bank_account')}{acc.name}</span>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon("bank_account")}
+                                {acc.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>
@@ -231,11 +240,17 @@ export function TransactionDialog({
                       {cards.length > 0 && (
                         <>
                           <SelectItem value="header-card" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center"><CreditCard className="h-4 w-4 mr-2" />Cartões</span>
+                            <span className="flex items-center">
+                              <CreditCard className="h-4 w-4 mr-2" />
+                              Cartões
+                            </span>
                           </SelectItem>
                           {cards.map((card) => (
                             <SelectItem key={card.id} value={card.id}>
-                              <span className="flex items-center">{getPaymentMethodIcon('credit_card')}{card.name}</span>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon("credit_card")}
+                                {card.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>
@@ -243,11 +258,17 @@ export function TransactionDialog({
                       {wallets.length > 0 && (
                         <>
                           <SelectItem value="header-wallet" disabled className="font-semibold text-muted-foreground">
-                            <span className="flex items-center"><Wallet className="h-4 w-4 mr-2" />Carteiras</span>
+                            <span className="flex items-center">
+                              <Wallet className="h-4 w-4 mr-2" />
+                              Carteiras
+                            </span>
                           </SelectItem>
                           {wallets.map((w) => (
                             <SelectItem key={w.id} value={w.id}>
-                              <span className="flex items-center">{getPaymentMethodIcon('wallet')}{w.name}</span>
+                              <span className="flex items-center">
+                                {getPaymentMethodIcon("wallet")}
+                                {w.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>
@@ -273,20 +294,30 @@ export function TransactionDialog({
                     <SelectContent>
                       {incomeCategories.length > 0 && (
                         <>
-                          <SelectItem value="header-income" disabled className="font-semibold text-success">Receitas</SelectItem>
+                          <SelectItem value="header-income" disabled className="font-semibold text-success">
+                            Receitas
+                          </SelectItem>
                           {incomeCategories.map((cat) => (
                             <SelectItem key={cat.id} value={cat.id}>
-                              <span className="flex items-center gap-2">{renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}{cat.name}</span>
+                              <span className="flex items-center gap-2">
+                                {renderCategoryIcon(cat.icon, "h-3.5 w-3.5")}
+                                {cat.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>
                       )}
                       {expenseCategories.length > 0 && (
                         <>
-                          <SelectItem value="header-expense" disabled className="font-semibold text-destructive">Despesas</SelectItem>
+                          <SelectItem value="header-expense" disabled className="font-semibold text-destructive">
+                            Despesas
+                          </SelectItem>
                           {expenseCategories.map((cat) => (
                             <SelectItem key={cat.id} value={cat.id}>
-                              <span className="flex items-center gap-2">{renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}{cat.name}</span>
+                              <span className="flex items-center gap-2">
+                                {renderCategoryIcon(cat.icon, "h-3.5 w-3.5")}
+                                {cat.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </>
@@ -326,7 +357,7 @@ export function TransactionDialog({
           )}
 
           {/* If fixed: frequency select */}
-          {repeatType === 'fixed' && !transaction && (
+          {repeatType === "fixed" && !transaction && (
             <FormField
               control={form.control}
               name="frequency"
@@ -353,7 +384,7 @@ export function TransactionDialog({
           )}
 
           {/* If installment: number of installments */}
-          {repeatType === 'installment' && !transaction && (
+          {repeatType === "installment" && !transaction && (
             <FormField
               control={form.control}
               name="installment_total"
@@ -363,9 +394,7 @@ export function TransactionDialog({
                   <FormControl>
                     <Input type="number" min="2" max="48" inputMode="numeric" {...field} />
                   </FormControl>
-                  <p className="text-xs text-muted-foreground">
-                    {field.value}x de R$ {(form.watch('amount') / (field.value || 1)).toFixed(2)}
-                  </p>
+
                   <FormMessage />
                 </FormItem>
               )}
@@ -380,9 +409,7 @@ export function TransactionDialog({
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5">
                   <FormLabel className="text-base">Status</FormLabel>
-                  <p className="text-sm text-muted-foreground">
-                    {field.value ? 'Pago' : 'Pendente'}
-                  </p>
+                  <p className="text-sm text-muted-foreground">{field.value ? "Pago" : "Pendente"}</p>
                 </div>
                 <button
                   type="button"
@@ -422,7 +449,7 @@ export function TransactionDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Salvando...' : transaction ? 'Atualizar' : 'Criar'}
+              {isSubmitting ? "Salvando..." : transaction ? "Atualizar" : "Criar"}
             </Button>
           </div>
         </form>
