@@ -7,6 +7,7 @@ export interface CategoryBudget {
   category_id: string;
   household_id: string;
   monthly_limit: number;
+  budget_percentage: number;
   created_at: string;
   updated_at: string;
 }
@@ -30,26 +31,29 @@ export function useCategoryBudgets() {
   });
 
   const upsertBudget = useMutation({
-    mutationFn: async ({ category_id, monthly_limit }: { category_id: string; monthly_limit: number }) => {
+    mutationFn: async ({ category_id, monthly_limit, budget_percentage }: { category_id: string; monthly_limit: number; budget_percentage?: number }) => {
       if (!profile?.household_id) throw new Error('No household');
       const existing = budgets.find(b => b.category_id === category_id);
-      if (monthly_limit <= 0) {
+      if (monthly_limit <= 0 && (!budget_percentage || budget_percentage <= 0)) {
         if (existing) {
           const { error } = await supabase.from('category_budgets').delete().eq('id', existing.id);
           if (error) throw error;
         }
         return null;
       }
+      const payload: any = { monthly_limit };
+      if (budget_percentage !== undefined) payload.budget_percentage = budget_percentage;
+      
       if (existing) {
         const { error } = await supabase
           .from('category_budgets')
-          .update({ monthly_limit })
+          .update(payload)
           .eq('id', existing.id);
         if (error) throw error;
       } else {
         const { error } = await supabase
           .from('category_budgets')
-          .insert({ category_id, household_id: profile.household_id, monthly_limit });
+          .insert({ category_id, household_id: profile.household_id, ...payload });
         if (error) throw error;
       }
     },
