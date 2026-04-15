@@ -40,7 +40,7 @@ const DEFAULT_CATEGORIES = [
 
 export default function NewAccount() {
   const [isLoading, setIsLoading] = useState(false);
-  const { signUp, refreshProfile } = useAuth();
+  const { signUp } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -57,6 +57,9 @@ export default function NewAccount() {
       
       const userId = result.data?.user?.id;
       if (!userId) throw new Error('Erro ao criar conta. Tente novamente.');
+
+      // Wait for session to be established
+      await new Promise(resolve => setTimeout(resolve, 500));
 
       // 2. Create household
       const { data: household, error: householdError } = await supabase
@@ -75,12 +78,16 @@ export default function NewAccount() {
       
       if (profileError) throw profileError;
 
-      // 4. Assign admin role
-      const { error: roleError } = await supabase
+      // 4. Assign admin role (ignore if already exists)
+      await supabase
         .from('user_roles')
-        .insert({ user_id: userId, role: 'admin' });
-      
-      if (roleError) throw roleError;
+        .upsert(
+          { user_id: userId, role: 'admin' as const },
+          { onConflict: 'user_id,role' }
+        );
+
+      // Small delay to ensure profile update is visible to RLS
+      await new Promise(resolve => setTimeout(resolve, 300));
 
       // 5. Create default categories
       const categories = DEFAULT_CATEGORIES.map(cat => ({
@@ -119,9 +126,10 @@ export default function NewAccount() {
         }
       }
 
-      await refreshProfile();
       toast({ title: 'Conta criada!', description: `Família "${data.familyName}" configurada com sucesso.` });
-      navigate('/dashboard');
+      
+      // Force reload to ensure clean auth state with the new profile
+      window.location.href = '/dashboard';
     } catch (error: any) {
       toast({ 
         title: 'Erro ao criar conta', 
