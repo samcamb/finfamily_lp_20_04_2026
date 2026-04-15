@@ -11,6 +11,21 @@ export interface Household {
   updated_at: string;
 }
 
+const DEFAULT_CATEGORIES = [
+  { name: 'Fixas', icon: 'home', type: 'expense' as const, percentage: 40 },
+  { name: 'Investimentos', icon: 'trending-up', type: 'expense' as const, percentage: 20 },
+  { name: 'Wish List', icon: 'gift', type: 'expense' as const, percentage: 10 },
+  { name: 'Transporte', icon: 'car', type: 'expense' as const, percentage: 20 },
+  { name: 'Emergências', icon: 'shield', type: 'expense' as const, percentage: 10 },
+  { name: 'Lazer', icon: 'gamepad-2', type: 'expense' as const, percentage: 40 },
+  { name: 'Alimentação', icon: 'utensils', type: 'expense' as const, percentage: 30 },
+  { name: 'Salário', icon: 'briefcase', type: 'income' as const, percentage: 0 },
+  { name: 'Freelance', icon: 'laptop', type: 'income' as const, percentage: 0 },
+  { name: 'Rendimentos', icon: 'bar-chart', type: 'income' as const, percentage: 0 },
+  { name: 'Presente', icon: 'gift', type: 'income' as const, percentage: 0 },
+  { name: 'Outros', icon: 'plus-circle', type: 'income' as const, percentage: 0 },
+];
+
 export function useHousehold() {
   const { profile } = useAuth();
   const queryClient = useQueryClient();
@@ -49,31 +64,60 @@ export function useHousehold() {
       
       if (profileError) throw profileError;
 
-      const { error: roleError } = await supabase
+      // Use upsert to avoid duplicate role errors
+      await supabase
         .from('user_roles')
-        .insert({ user_id: profile?.id, role: 'admin' });
-      
-      if (roleError) throw roleError;
+        .upsert(
+          { user_id: profile?.id!, role: 'admin' as const },
+          { onConflict: 'user_id,role' }
+        );
 
-      const defaultCategories = [
-        { name: 'Alimentação', icon: 'utensils', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Transporte', icon: 'car', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Moradia', icon: 'home', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Saúde', icon: 'heart', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Educação', icon: 'book', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Lazer', icon: 'gamepad-2', type: 'expense' as const, household_id: newHousehold.id },
-        { name: 'Salário', icon: 'briefcase', type: 'income' as const, household_id: newHousehold.id },
-        { name: 'Freelance', icon: 'laptop', type: 'income' as const, household_id: newHousehold.id },
-        { name: 'Investimentos', icon: 'trending-up', type: 'income' as const, household_id: newHousehold.id },
-      ];
+      // Small delay to ensure profile update is visible to RLS
+      await new Promise(resolve => setTimeout(resolve, 300));
 
-      await supabase.from('categories').insert(defaultCategories);
+      // Create default categories
+      const categories = DEFAULT_CATEGORIES.map(cat => ({
+        name: cat.name,
+        icon: cat.icon,
+        type: cat.type,
+        household_id: newHousehold.id,
+      }));
+
+      const { data: createdCategories, error: catError } = await supabase
+        .from('categories')
+        .insert(categories)
+        .select();
+
+      if (catError) throw catError;
+
+      // Create category budgets for expense categories
+      if (createdCategories) {
+        const budgets = createdCategories
+          .filter(cat => {
+            const def = DEFAULT_CATEGORIES.find(d => d.name === cat.name);
+            return def && def.type === 'expense' && def.percentage > 0;
+          })
+          .map(cat => {
+            const def = DEFAULT_CATEGORIES.find(d => d.name === cat.name)!;
+            return {
+              category_id: cat.id,
+              household_id: newHousehold.id,
+              budget_percentage: def.percentage,
+              monthly_limit: 0,
+            };
+          });
+
+        if (budgets.length > 0) {
+          await supabase.from('category_budgets').insert(budgets);
+        }
+      }
 
       return newHousehold as Household;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['household'] });
       queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
     }
   });
 
