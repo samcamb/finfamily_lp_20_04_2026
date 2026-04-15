@@ -137,6 +137,25 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "update_role") {
+      const { user_id: targetUserId, role } = body;
+      if (!targetUserId || !role) {
+        return new Response(JSON.stringify({ error: "user_id and role required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Delete existing roles and insert new one
+      await adminClient.from("user_roles").delete().eq("user_id", targetUserId);
+      const { error } = await adminClient.from("user_roles").insert({ user_id: targetUserId, role });
+      if (error) throw error;
+
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     if (action === "create_user") {
       const { email, password, first_name, household_id, role } = body;
       if (!email || !password || !household_id) {
