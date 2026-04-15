@@ -338,6 +338,7 @@ export default function Admin() {
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
                               <SelectItem value="pro">Pro</SelectItem>
+                              <SelectItem value="master">Master</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -382,6 +383,7 @@ export default function Admin() {
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
                               <SelectItem value="pro">Pro</SelectItem>
+                              <SelectItem value="master">Master</SelectItem>
                             </SelectContent>
                           </Select>
                         </TableCell>
