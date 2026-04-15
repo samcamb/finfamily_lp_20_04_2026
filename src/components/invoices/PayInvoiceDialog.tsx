@@ -5,7 +5,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
-import { useTransfers } from '@/hooks/useTransfers';
+import { useCategories } from '@/hooks/useCategories';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CreditCard, Wallet, Building2 } from 'lucide-react';
 
@@ -17,6 +20,8 @@ interface PayInvoiceDialogProps {
     cardName: string;
     total: number;
     periodLabel: string;
+    periodStart?: string;
+    periodEnd?: string;
   } | null;
 }
 
@@ -27,7 +32,9 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { accounts, wallets } = useAllPaymentMethods();
-  const { createTransfer } = useTransfers();
+  const { categories } = useCategories();
+  const { profile } = useAuth();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (invoice) {
@@ -36,25 +43,72 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   }, [invoice]);
 
   useEffect(() => {
-    // Reset source when type changes
     setSourceId('');
   }, [sourceType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!invoice || !sourceId) return;
+    if (!invoice || !sourceId || !profile?.household_id || !profile?.id) return;
 
     setIsSubmitting(true);
     try {
-      await createTransfer.mutateAsync({
-        from_account_type: sourceType,
-        from_account_id: sourceId,
-        to_account_type: 'credit_card',
-        to_account_id: invoice.cardId,
-        amount: parseFloat(amount),
-        description: `Pagamento Fatura ${invoice.cardName} - ${invoice.periodLabel}`,
-        date: new Date().toISOString().split('T')[0],
-      });
+      // Find or create "Pagamento Fatura" expense category
+      let paymentCategory = categories.find(
+        c => c.name.toLowerCase().includes('pagamento fatura') && c.type === 'expense'
+      );
+
+      if (!paymentCategory) {
+        const { data } = await supabase
+          .from('categories')
+          .insert({
+            name: 'Pagamento Fatura',
+            type: 'expense',
+            icon: 'credit-card',
+            household_id: profile.household_id,
+          })
+          .select()
+          .single();
+        paymentCategory = data;
+      }
+
+      // 1. Create a SINGLE expense transaction in the source bank/wallet
+      const { error: insertError } = await supabase
+        .from('transactions')
+        .insert({
+          amount: parseFloat(amount),
+          description: `Pagamento Fatura ${invoice.cardName} - ${invoice.periodLabel}`,
+          date: new Date().toISOString().split('T')[0],
+          category_id: paymentCategory?.id,
+          household_id: profile.household_id,
+          created_by_profile_id: profile.id,
+          payment_method_id: sourceId,
+          payment_method_type: sourceType,
+          is_paid: true,
+          is_transfer: true,
+          linked_transfer_id: invoice.cardId, // reference to which card was paid
+        });
+
+      if (insertError) throw insertError;
+
+      // 2. Mark all transactions in this invoice period as paid
+      if (invoice.periodStart && invoice.periodEnd) {
+        const { error: updateError } = await supabase
+          .from('transactions')
+          .update({ is_paid: true })
+          .eq('household_id', profile.household_id)
+          .eq('payment_method_id', invoice.cardId)
+          .eq('payment_method_type', 'credit_card')
+          .gte('date', invoice.periodStart)
+          .lte('date', invoice.periodEnd);
+
+        if (updateError) throw updateError;
+      }
+
+      // 3. Invalidate all relevant queries
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+
       toast.success('Fatura paga com sucesso!');
       onOpenChange(false);
     } catch {
