@@ -1,69 +1,84 @@
 
 
-# Plano: Corrigir Lógica de Saldos, Exclusão e Pagamento de Fatura
+# Plano: Controle de Planos, Roles e Acesso por Plano
 
-## Problemas Identificados
+## Resumo
 
-### Problema 1: Exclusão não reflete no Dashboard
-Quando uma transação é excluída, o `deleteTransaction` invalida `['transactions']` mas **não** invalida `['account-balances']` nem `['credit-card-invoices']`. O Dashboard continua mostrando valores antigos.
+1. Novos usuários criados em `/novo` recebem role `parent` (não `admin`)
+2. Admin panel permite editar role de cada usuário
+3. Novo plano `master` no enum `plan_tier`
+4. Free = 7 dias de teste, depois bloqueia com popup de contato ao suporte
+5. Pro = sem adicionar membros (botão upgrade para Master)
+6. Master = tudo liberado
+7. Badge do plano no sidebar junto ao nome do usuário
+8. Admin panel permite alterar plano da família
 
-### Problema 2: Pagamento de fatura cria lançamento DENTRO da fatura
-O `PayInvoiceDialog` usa `useTransfers` que cria **2 transações**:
-- Expense no banco (correto — debita o banco)
-- Income no cartão de crédito (ERRADO — aparece como lançamento na fatura)
+## Alterações no Banco de Dados
 
-A lógica correta de cartão de crédito:
-1. Ao pagar a fatura, criar **apenas 1 transação**: despesa do banco (debita a conta)
-2. Marcar todas as transações daquele período do cartão como `is_paid = true`
-3. **Não** criar transação no lado do cartão
-
-### Problema 3: Dashboard não atualiza em tempo real
-`useAccountBalances` nunca é invalidado por operações de transação.
-
----
-
-## Correções
-
-### 1. `src/hooks/useTransfers.ts` — Invalidar account-balances e invoices
-Adicionar no `onSuccess`:
-```typescript
-queryClient.invalidateQueries({ queryKey: ['account-balances'] });
-queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+**Migration**: Adicionar `master` ao enum `plan_tier`:
+```sql
+ALTER TYPE public.plan_tier ADD VALUE IF NOT EXISTS 'master';
 ```
 
-### 2. `src/hooks/useTransactions.ts` — Invalidar account-balances em todas as mutations
-Nos `onSuccess` de `createTransaction`, `updateTransaction` e `deleteTransaction`, adicionar:
-```typescript
-queryClient.invalidateQueries({ queryKey: ['account-balances'] });
-queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+## Alterações no Código
+
+### 1. `src/pages/NewAccount.tsx`
+- Linha 84: Trocar `role: 'admin'` por `role: 'parent'`
+- Atualizar RLS policy para permitir self-insert de `parent` (já permite `admin` e `member`, adicionar `parent`)
+
+### 2. Migration RLS: Permitir self-insert de `parent`
+```sql
+DROP POLICY IF EXISTS "Users can insert their own role on signup" ON public.user_roles;
+CREATE POLICY "Users can insert their own role on signup"
+ON public.user_roles FOR INSERT TO authenticated
+WITH CHECK (
+  user_id = auth.uid() AND role IN ('admin'::app_role, 'member'::app_role, 'parent'::app_role)
+);
 ```
 
-### 3. `src/components/invoices/PayInvoiceDialog.tsx` — Reescrever lógica de pagamento
-Parar de usar `useTransfers`. Em vez disso:
-1. Criar **1 transação de despesa** no banco/carteira de origem (com categoria "Pagamento Fatura", `is_transfer: false`, `is_paid: true`)
-2. Fazer `UPDATE` em todas as transações da fatura (daquele cartão/período) para `is_paid = true`
-3. Invalidar queries relevantes
+### 3. `src/pages/Admin.tsx`
+- Na tabela de Usuários, trocar badge estático por `<Select>` com opções de role (admin, parent, member, child)
+- Chamar edge function com nova action `update_role`
+- Na tabela de Famílias, adicionar opção `master` no Select de plano
 
-### 4. `src/pages/InvoiceDetail.tsx` — Mostrar status pago/aberto da fatura
-Verificar se todas as transações da fatura estão pagas. Mostrar badge "PAGA" quando total pago, "ABERTA" quando há pendentes, "FECHADA" quando fechada mas não paga.
+### 4. `supabase/functions/admin-list-users/index.ts`
+- Adicionar action `update_role` que recebe `user_id` e `role`, faz delete + insert na `user_roles`
 
-### 5. `src/pages/Transactions.tsx` — Invalidar account-balances no toggle de pago
-No `handleTogglePaid`, invalidar `['account-balances']`.
+### 5. `src/hooks/useHousehold.ts`
+- Atualizar tipo `Household` para incluir `plan_tier: 'free' | 'pro' | 'master'`
+- Adicionar campo `created_at` ao tipo para calcular trial de 7 dias
 
----
+### 6. `src/components/layout/AppSidebar.tsx`
+- Importar `useHousehold` e `Badge`
+- Ao lado do nome do usuário, exibir badge com o plano (`Free`, `Pro`, `Master`)
+- Cores: Free = slate, Pro = blue, Master = gold
 
-## Arquivos alterados
+### 7. `src/components/layout/AppLayout.tsx` (Bloqueio Free expirado)
+- Importar `useHousehold`
+- Se `plan_tier === 'free'` e household foi criado há mais de 7 dias, renderizar popup/overlay bloqueando o app com mensagem "Período de teste expirado. Entre em contato com o Suporte."
+- Não alterar nenhuma outra funcionalidade
+
+### 8. `src/components/settings/HouseholdSettings.tsx` (Restrição Pro)
+- Importar `useHousehold`
+- Se `plan_tier === 'pro'`, esconder botão de convidar membros e mostrar botão "Upgrade para Master" com mensagem de contato
+- Se `plan_tier === 'master'`, manter tudo liberado
+
+## Arquivos Alterados
 
 | Arquivo | Ação |
 |---------|------|
-| `src/hooks/useTransactions.ts` | Invalidar `account-balances` e `credit-card-invoices` em todas as mutations |
-| `src/hooks/useTransfers.ts` | Invalidar `account-balances` e `credit-card-invoices` |
-| `src/components/invoices/PayInvoiceDialog.tsx` | Reescrever: 1 transação no banco + marcar fatura como paga |
-| `src/pages/InvoiceDetail.tsx` | Badge PAGA/ABERTA/FECHADA baseado no status real |
-| `src/pages/Transactions.tsx` | Invalidar `account-balances` no toggle |
+| Migration SQL | Adicionar `master` ao enum + atualizar RLS policy |
+| `src/pages/NewAccount.tsx` | Role `parent` ao invés de `admin` |
+| `src/pages/Admin.tsx` | Select de role por usuário + opção `master` no plano |
+| `supabase/functions/admin-list-users/index.ts` | Action `update_role` |
+| `src/hooks/useHousehold.ts` | Tipo atualizado com `master` e `created_at` |
+| `src/components/layout/AppSidebar.tsx` | Badge do plano |
+| `src/components/layout/AppLayout.tsx` | Bloqueio trial expirado |
+| `src/components/settings/HouseholdSettings.tsx` | Restrição Pro (sem membros) |
 
 ## O que NÃO muda
-- Nenhuma tabela no banco
-- Nenhuma edge function
-- Nenhum hook de dados existente é removido
+
+- Nenhuma funcionalidade existente do sistema
+- Nenhum fluxo de transação, fatura, ou dashboard
+- Apenas controle de acesso e visibilidade por plano
 
