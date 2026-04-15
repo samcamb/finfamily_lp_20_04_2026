@@ -1,60 +1,54 @@
 
 
-# Plano: Saldos Dinâmicos, Criador nos Lançamentos, e Filtros nos Relatórios
+# Plano: Corrigir Lógica de Saldos, Exclusão e Pagamento de Fatura
 
-## Problema Central
+## Problemas Identificados
 
-Os saldos das contas bancárias/carteiras são estáticos (vêm do campo `balance` da tabela). Quando o usuário cria, edita ou troca o método de pagamento de uma transação, o saldo não se altera. O sistema precisa calcular saldos dinamicamente a partir das transações.
+### Problema 1: Exclusão não reflete no Dashboard
+Quando uma transação é excluída, o `deleteTransaction` invalida `['transactions']` mas **não** invalida `['account-balances']` nem `['credit-card-invoices']`. O Dashboard continua mostrando valores antigos.
 
-Além disso: lançamentos do webhook não mostram quem criou, e a página de Relatórios não tem filtros.
+### Problema 2: Pagamento de fatura cria lançamento DENTRO da fatura
+O `PayInvoiceDialog` usa `useTransfers` que cria **2 transações**:
+- Expense no banco (correto — debita o banco)
+- Income no cartão de crédito (ERRADO — aparece como lançamento na fatura)
+
+A lógica correta de cartão de crédito:
+1. Ao pagar a fatura, criar **apenas 1 transação**: despesa do banco (debita a conta)
+2. Marcar todas as transações daquele período do cartão como `is_paid = true`
+3. **Não** criar transação no lado do cartão
+
+### Problema 3: Dashboard não atualiza em tempo real
+`useAccountBalances` nunca é invalidado por operações de transação.
 
 ---
 
-## 1. Saldos Dinâmicos no Dashboard
+## Correções
 
-**Arquivo:** `src/pages/Dashboard.tsx`
-
-Ao invés de usar `acc.balance` diretamente, calcular o saldo de cada conta/carteira assim:
-
+### 1. `src/hooks/useTransfers.ts` — Invalidar account-balances e invoices
+Adicionar no `onSuccess`:
+```typescript
+queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
 ```
-Saldo real = balance_inicial (campo balance da tabela) 
-           + soma(transações income pagas dessa conta) 
-           - soma(transações expense pagas dessa conta)
+
+### 2. `src/hooks/useTransactions.ts` — Invalidar account-balances em todas as mutations
+Nos `onSuccess` de `createTransaction`, `updateTransaction` e `deleteTransaction`, adicionar:
+```typescript
+queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
 ```
 
-Buscar todas as transações `is_paid = true` agrupadas por `payment_method_id` e computar o saldo dinâmico. Isso resolve o problema de trocar o tipo de conta e o saldo não mudar.
+### 3. `src/components/invoices/PayInvoiceDialog.tsx` — Reescrever lógica de pagamento
+Parar de usar `useTransfers`. Em vez disso:
+1. Criar **1 transação de despesa** no banco/carteira de origem (com categoria "Pagamento Fatura", `is_transfer: false`, `is_paid: true`)
+2. Fazer `UPDATE` em todas as transações da fatura (daquele cartão/período) para `is_paid = true`
+3. Invalidar queries relevantes
 
-Criar um hook `useAccountBalances.ts` que:
-- Busca todas as transações pagas do household (sem filtro de data)
-- Agrupa por `payment_method_id`
-- Calcula income - expense por conta
-- Retorna um mapa `{ [accountId]: calculatedBalance }`
+### 4. `src/pages/InvoiceDetail.tsx` — Mostrar status pago/aberto da fatura
+Verificar se todas as transações da fatura estão pagas. Mostrar badge "PAGA" quando total pago, "ABERTA" quando há pendentes, "FECHADA" quando fechada mas não paga.
 
-O Dashboard usa esse mapa para exibir saldos reais.
-
----
-
-## 2. Mostrar Criador nas Listas
-
-**Arquivos:** `src/components/transactions/TransactionList.tsx`, `src/pages/InvoiceDetail.tsx`
-
-- Na `TransactionList`, exibir o `profile.first_name` ao lado da descrição (badge sutil ou texto pequeno), para saber se foi Samuel ou Priscila
-- Na `InvoiceDetail`, fazer o mesmo para cada lançamento da fatura (já temos `created_by_profile_id` na query)
-- Na InvoiceDetail, fazer join com profiles para buscar o nome
-
----
-
-## 3. Filtros na Página de Relatórios
-
-**Arquivo:** `src/pages/Reports.tsx`
-
-Adicionar os mesmos filtros da página de Lançamentos:
-- Filtro por membro (quem criou)
-- Filtro por categoria
-- Filtro por conta/cartão
-- Campo de busca
-
-Reutilizar o componente `TransactionFilters` existente, passando os dados do `useMembers`, `useCategories`, `useAllPaymentMethods`. Aplicar os filtros nas transações antes de passar para os gráficos.
+### 5. `src/pages/Transactions.tsx` — Invalidar account-balances no toggle de pago
+No `handleTogglePaid`, invalidar `['account-balances']`.
 
 ---
 
@@ -62,15 +56,14 @@ Reutilizar o componente `TransactionFilters` existente, passando os dados do `us
 
 | Arquivo | Ação |
 |---------|------|
-| `src/hooks/useAccountBalances.ts` | **Novo** — calcula saldos dinâmicos |
-| `src/pages/Dashboard.tsx` | Usar saldos dinâmicos |
-| `src/components/transactions/TransactionList.tsx` | Mostrar nome do criador |
-| `src/pages/InvoiceDetail.tsx` | Mostrar nome do criador + join profiles |
-| `src/pages/Reports.tsx` | Adicionar filtros (membro, categoria, conta, busca) |
+| `src/hooks/useTransactions.ts` | Invalidar `account-balances` e `credit-card-invoices` em todas as mutations |
+| `src/hooks/useTransfers.ts` | Invalidar `account-balances` e `credit-card-invoices` |
+| `src/components/invoices/PayInvoiceDialog.tsx` | Reescrever: 1 transação no banco + marcar fatura como paga |
+| `src/pages/InvoiceDetail.tsx` | Badge PAGA/ABERTA/FECHADA baseado no status real |
+| `src/pages/Transactions.tsx` | Invalidar `account-balances` no toggle |
 
 ## O que NÃO muda
-
 - Nenhuma tabela no banco
 - Nenhuma edge function
-- Nenhum hook existente (apenas novo hook)
+- Nenhum hook de dados existente é removido
 
