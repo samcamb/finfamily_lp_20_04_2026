@@ -722,7 +722,7 @@ export type Database = {
       app_role: "admin" | "member" | "parent" | "child"
       category_type: "income" | "expense"
       payment_method_type: "bank_account" | "credit_card" | "wallet"
-      plan_tier: "free" | "pro"
+      plan_tier: "free" | "pro" | "master"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -853,7 +853,7 @@ export const Constants = {
       app_role: ["admin", "member", "parent", "child"],
       category_type: ["income", "expense"],
       payment_method_type: ["bank_account", "credit_card", "wallet"],
-      plan_tier: ["free", "pro"],
+      plan_tier: ["free", "pro", "master"],
     },
   },
 } as const
