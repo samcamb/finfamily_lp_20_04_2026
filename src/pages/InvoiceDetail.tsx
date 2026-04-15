@@ -127,29 +127,36 @@ export default function InvoiceDetail() {
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setAddingPurchase(true)}
-                    >
-                      <Plus className="h-4 w-4 mr-1" />
-                      Nova Compra
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => setPayingInvoice({
-                        cardId: invoice.cardId,
-                        cardName: invoice.cardName,
-                        total: invoice.total,
-                        periodLabel: invoice.period.label,
-                        periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
-                        periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
-                      })}
-                      disabled={invoice.total === 0}
-                    >
-                      <Banknote className="h-4 w-4 mr-1" />
-                      Pagar
-                    </Button>
+                    {(() => {
+                      const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+                      return (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAddingPurchase(true)}
+                          >
+                            <Plus className="h-4 w-4 mr-1" />
+                            Nova Compra
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => setPayingInvoice({
+                              cardId: invoice.cardId,
+                              cardName: invoice.cardName,
+                              total: invoice.total,
+                              periodLabel: invoice.period.label,
+                              periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
+                              periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
+                            })}
+                            disabled={invoice.total === 0 || allPaid}
+                          >
+                            <Banknote className="h-4 w-4 mr-1" />
+                            {allPaid ? 'Paga' : 'Pagar'}
+                          </Button>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </CardContent>
