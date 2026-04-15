@@ -116,9 +116,20 @@ export function HouseholdSettings() {
               {members.length} {members.length === 1 ? 'membro' : 'membros'} no household
             </CardDescription>
           </div>
-          <Button size="sm" onClick={() => setInviteDialogOpen(true)}>
-            <UserPlus className="h-4 w-4 mr-1" /> Convidar
-          </Button>
+          {household?.plan_tier === 'master' ? (
+            <Button size="sm" onClick={() => setInviteDialogOpen(true)}>
+              <UserPlus className="h-4 w-4 mr-1" /> Convidar
+            </Button>
+          ) : (
+            <div className="flex flex-col items-end gap-1">
+              <Badge variant="outline" className="text-xs border-blue-500/30 text-blue-400">
+                Plano {household?.plan_tier === 'pro' ? 'Pro' : 'Free'}
+              </Badge>
+              <p className="text-xs text-muted-foreground">
+                Para adicionar membros, faça upgrade para o plano Master.
+              </p>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {membersLoading ? (

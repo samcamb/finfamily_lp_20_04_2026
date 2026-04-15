@@ -4,8 +4,10 @@ import { AppSidebar } from './AppSidebar';
 import { MobileNav } from './MobileNav';
 import { TelegramAlert } from '@/components/TelegramAlert';
 import { useAuth } from '@/contexts/AuthContext';
+import { useHousehold } from '@/hooks/useHousehold';
 import { Navigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertTriangle } from 'lucide-react';
+import { differenceInDays } from 'date-fns';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -14,6 +16,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
   const { user, isLoading, profile } = useAuth();
+  const { household } = useHousehold();
 
   if (isLoading) {
     return (
@@ -32,11 +35,33 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
     return <Navigate to="/onboarding" replace />;
   }
 
+  const trialExpired = household?.plan_tier === 'free' && 
+    differenceInDays(new Date(), new Date(household.created_at)) > 7;
+
   return (
     <SidebarProvider>
       <div className="min-h-screen flex w-full">
         <AppSidebar />
         <SidebarInset className="flex-1">
+          {trialExpired && (
+            <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center space-y-4 shadow-xl">
+                <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
+                <h2 className="text-xl font-bold text-foreground">Período de teste expirado</h2>
+                <p className="text-muted-foreground">
+                  Seu período de teste gratuito de 7 dias terminou. Entre em contato com o Suporte para continuar usando o FinFamily.
+                </p>
+                <a
+                  href="https://wa.me/5500000000000"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 font-medium hover:bg-primary/90 transition-colors"
+                >
+                  Falar com Suporte
+                </a>
+              </div>
+            </div>
+          )}
           <TelegramAlert />
           <header className="flex h-14 items-center gap-4 border-b border-border px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />

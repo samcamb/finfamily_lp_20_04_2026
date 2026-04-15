@@ -210,6 +210,19 @@ export default function Admin() {
     const r = roles.find(r => r.user_id === userId);
     return r?.role || 'member';
   };
+
+  const updateUserRole = async (userId: string, newRole: string) => {
+    try {
+      const { error } = await supabase.functions.invoke('admin-list-users', {
+        body: { action: 'update_role', user_id: userId, role: newRole },
+      });
+      if (error) throw error;
+      setRoles(prev => prev.map(r => r.user_id === userId ? { ...r, role: newRole } : r));
+      toast({ title: 'Papel atualizado' });
+    } catch (err: any) {
+      toast({ title: 'Erro', description: err.message, variant: 'destructive' });
+    }
+  };
   const getMembersCount = (householdId: string) => profiles.filter(p => p.household_id === householdId).length;
 
   if (authLoading || (user?.email !== ADMIN_EMAIL)) {
@@ -338,6 +351,7 @@ export default function Admin() {
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
                               <SelectItem value="pro">Pro</SelectItem>
+                              <SelectItem value="master">Master</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -382,6 +396,7 @@ export default function Admin() {
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
                               <SelectItem value="pro">Pro</SelectItem>
+                              <SelectItem value="master">Master</SelectItem>
                             </SelectContent>
                           </Select>
                         </TableCell>
@@ -557,9 +572,20 @@ export default function Admin() {
                           <TableCell className="text-slate-300">{u.email}</TableCell>
                           <TableCell className="text-slate-300">{getHouseholdName(profile?.household_id || null)}</TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="border-[#d4af50]/30 text-[#d4af50] text-xs">
-                              {getUserRole(u.id)}
-                            </Badge>
+                            <Select
+                              value={getUserRole(u.id)}
+                              onValueChange={(val) => updateUserRole(u.id, val)}
+                            >
+                              <SelectTrigger className="w-28 h-8 bg-white/5 border-white/10 text-white text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent className="bg-[#0d1829] border-white/10">
+                                <SelectItem value="admin">Admin</SelectItem>
+                                <SelectItem value="parent">Pai/Mãe</SelectItem>
+                                <SelectItem value="member">Membro</SelectItem>
+                                <SelectItem value="child">Filho(a)</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </TableCell>
                           <TableCell className="text-slate-400 text-sm">
                             {new Date(u.created_at).toLocaleDateString('pt-BR')}

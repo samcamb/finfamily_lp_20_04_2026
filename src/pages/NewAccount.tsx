@@ -78,11 +78,11 @@ export default function NewAccount() {
       
       if (profileError) throw profileError;
 
-      // 4. Assign admin role (ignore if already exists)
+      // 4. Assign parent role (ignore if already exists)
       await supabase
         .from('user_roles')
         .upsert(
-          { user_id: userId, role: 'admin' as const },
+          { user_id: userId, role: 'parent' as const },
           { onConflict: 'user_id,role' }
         );
 

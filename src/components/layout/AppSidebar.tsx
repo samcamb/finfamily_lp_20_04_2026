@@ -17,6 +17,8 @@ import { AvatarWithStatus } from "@/components/ui/avatar-with-status";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { useHousehold } from "@/hooks/useHousehold";
 import finFamilyLogo from "@/assets/FinFamily_logo_quadrado.png";
 
 const mainNavItems = [
@@ -32,7 +34,11 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const location = useLocation();
   const { profile, signOut } = useAuth();
+  const { household } = useHousehold();
   const collapsed = state === "collapsed";
+
+  const planLabel = household?.plan_tier === 'master' ? 'Master' : household?.plan_tier === 'pro' ? 'Pro' : 'Free';
+  const planClass = household?.plan_tier === 'master' ? 'bg-[#d4af50]/20 text-[#d4af50] border-[#d4af50]/30' : household?.plan_tier === 'pro' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-slate-500/20 text-slate-400 border-slate-500/30';
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
 
@@ -87,7 +93,12 @@ export function AppSidebar() {
           />
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-sidebar-foreground truncate">{profile?.first_name || "Usuário"}</p>
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-medium text-sidebar-foreground truncate">{profile?.first_name || "Usuário"}</p>
+                <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", planClass)}>
+                  {planLabel}
+                </Badge>
+              </div>
               <button
                 onClick={signOut}
                 className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1 transition-colors"

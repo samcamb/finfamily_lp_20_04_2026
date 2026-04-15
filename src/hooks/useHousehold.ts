@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 export interface Household {
   id: string;
   name: string;
-  plan_tier: 'free' | 'pro';
+  plan_tier: 'free' | 'pro' | 'master';
   monthly_salary: number;
   created_at: string;
   updated_at: string;
@@ -68,7 +68,7 @@ export function useHousehold() {
       await supabase
         .from('user_roles')
         .upsert(
-          { user_id: profile?.id!, role: 'admin' as const },
+          { user_id: profile?.id!, role: 'parent' as const },
           { onConflict: 'user_id,role' }
         );
 
