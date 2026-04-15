@@ -22,6 +22,7 @@ const signupSchema = z.object({
 type SignupForm = z.infer<typeof signupSchema>;
 
 const DEFAULT_CATEGORIES = [
+  // Despesas com porcentagens padrão
   { name: 'Fixas', icon: 'home', type: 'expense' as const, percentage: 40 },
   { name: 'Investimentos', icon: 'trending-up', type: 'expense' as const, percentage: 20 },
   { name: 'Wish List', icon: 'gift', type: 'expense' as const, percentage: 10 },
@@ -29,8 +30,12 @@ const DEFAULT_CATEGORIES = [
   { name: 'Emergências', icon: 'shield', type: 'expense' as const, percentage: 10 },
   { name: 'Lazer', icon: 'gamepad-2', type: 'expense' as const, percentage: 40 },
   { name: 'Alimentação', icon: 'utensils', type: 'expense' as const, percentage: 30 },
+  // Receitas padrão
   { name: 'Salário', icon: 'briefcase', type: 'income' as const, percentage: 0 },
   { name: 'Freelance', icon: 'laptop', type: 'income' as const, percentage: 0 },
+  { name: 'Rendimentos', icon: 'bar-chart', type: 'income' as const, percentage: 0 },
+  { name: 'Presente', icon: 'gift', type: 'income' as const, percentage: 0 },
+  { name: 'Outros', icon: 'plus-circle', type: 'income' as const, percentage: 0 },
 ];
 
 export default function NewAccount() {
