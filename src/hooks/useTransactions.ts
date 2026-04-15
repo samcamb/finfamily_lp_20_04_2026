@@ -194,7 +194,7 @@ export function useTransactions(filters: TransactionFilters) {
             installment_total,
             installment_group_id: installmentGroupId,
             date: installmentDate.toISOString().split('T')[0],
-            is_paid: i === 0 ? (transaction.is_paid ?? true) : false,
+            is_paid: i === 0 ? (transaction.is_paid ?? (transaction.payment_method_type === 'credit_card' ? false : true)) : false,
           });
         }
 
@@ -213,7 +213,7 @@ export function useTransactions(filters: TransactionFilters) {
           ...baseTransaction,
           household_id: profile.household_id,
           created_by_profile_id: profile.id,
-          is_paid: transaction.is_paid ?? true,
+          is_paid: transaction.is_paid ?? (transaction.payment_method_type === 'credit_card' ? false : true),
         })
         .select()
         .single();

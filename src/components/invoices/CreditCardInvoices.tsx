@@ -173,34 +173,41 @@ export function CreditCardInvoices() {
 
                 {/* Action Buttons */}
                 <div className="flex gap-2 pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setAddingPurchase({
-                      cardId: invoice.cardId,
-                      cardName: invoice.cardName,
-                    })}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Nova Compra
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setPayingInvoice({
-                      cardId: invoice.cardId,
-                      cardName: invoice.cardName,
-                      total: invoice.total,
-                      periodLabel: invoice.period.label,
-                      periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
-                      periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
-                    })}
-                    disabled={invoice.total === 0}
-                  >
-                    <Banknote className="h-4 w-4 mr-2" />
-                    Pagar Fatura
-                  </Button>
+                  {(() => {
+                    const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+                    return (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setAddingPurchase({
+                            cardId: invoice.cardId,
+                            cardName: invoice.cardName,
+                          })}
+                        >
+                          <Plus className="h-4 w-4 mr-2" />
+                          Nova Compra
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setPayingInvoice({
+                            cardId: invoice.cardId,
+                            cardName: invoice.cardName,
+                            total: invoice.total,
+                            periodLabel: invoice.period.label,
+                            periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
+                            periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
+                          })}
+                          disabled={invoice.total === 0 || allPaid}
+                        >
+                          <Banknote className="h-4 w-4 mr-2" />
+                          {allPaid ? 'Fatura Paga' : 'Pagar Fatura'}
+                        </Button>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </AccordionContent>
