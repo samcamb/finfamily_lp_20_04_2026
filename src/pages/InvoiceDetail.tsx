@@ -142,6 +142,8 @@ export default function InvoiceDetail() {
                         cardName: invoice.cardName,
                         total: invoice.total,
                         periodLabel: invoice.period.label,
+                        periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
+                        periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
                       })}
                       disabled={invoice.total === 0}
                     >
