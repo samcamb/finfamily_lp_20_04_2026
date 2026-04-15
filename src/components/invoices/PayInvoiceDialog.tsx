@@ -84,8 +84,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
           payment_method_id: sourceId,
           payment_method_type: sourceType,
           is_paid: true,
-          is_transfer: true,
-          linked_transfer_id: invoice.cardId, // reference to which card was paid
+          is_transfer: false,
         });
 
       if (insertError) throw insertError;
