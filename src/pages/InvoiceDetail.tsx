@@ -34,6 +34,8 @@ export default function InvoiceDetail() {
     cardName: string;
     total: number;
     periodLabel: string;
+    periodStart?: string;
+    periodEnd?: string;
   } | null>(null);
   const [addingPurchase, setAddingPurchase] = useState(false);
 
