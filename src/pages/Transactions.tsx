@@ -98,6 +98,8 @@ export default function Transactions() {
   const handleTogglePaid = async (id: string, currentIsPaid: boolean) => {
     await supabase.from('transactions').update({ is_paid: !currentIsPaid }).eq('id', id);
     queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+    queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
   };
 
   const handleCloseDialog = (open?: boolean) => {

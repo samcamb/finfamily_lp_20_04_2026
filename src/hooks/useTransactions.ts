@@ -223,6 +223,8 @@ export function useTransactions(filters: TransactionFilters) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     }
   });
 
@@ -240,6 +242,8 @@ export function useTransactions(filters: TransactionFilters) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     }
   });
 
@@ -254,6 +258,8 @@ export function useTransactions(filters: TransactionFilters) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     }
   });
 

@@ -34,6 +34,8 @@ export default function InvoiceDetail() {
     cardName: string;
     total: number;
     periodLabel: string;
+    periodStart?: string;
+    periodEnd?: string;
   } | null>(null);
   const [addingPurchase, setAddingPurchase] = useState(false);
 
@@ -63,11 +65,16 @@ export default function InvoiceDetail() {
               {card?.bank && <p className="text-sm text-muted-foreground">{card.bank}</p>}
             </div>
           </div>
-          {invoice && (
-            <Badge variant={invoice.isOpen ? 'default' : 'secondary'} className="text-xs">
-              {invoice.isOpen ? 'ABERTA' : 'FECHADA'}
-            </Badge>
-          )}
+          {invoice && (() => {
+            const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+            const statusLabel = allPaid ? 'PAGA' : invoice.isOpen ? 'ABERTA' : 'FECHADA';
+            const statusVariant = allPaid ? 'default' : invoice.isOpen ? 'secondary' : 'destructive';
+            return (
+              <Badge variant={statusVariant as any} className={`text-xs ${allPaid ? 'bg-success text-success-foreground' : ''}`}>
+                {statusLabel}
+              </Badge>
+            );
+          })()}
         </div>
 
         {/* Month Navigation */}
@@ -135,6 +142,8 @@ export default function InvoiceDetail() {
                         cardName: invoice.cardName,
                         total: invoice.total,
                         periodLabel: invoice.period.label,
+                        periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
+                        periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
                       })}
                       disabled={invoice.total === 0}
                     >
