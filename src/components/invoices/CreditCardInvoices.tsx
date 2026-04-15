@@ -21,6 +21,8 @@ interface PayingInvoice {
   cardName: string;
   total: number;
   periodLabel: string;
+  periodStart?: string;
+  periodEnd?: string;
 }
 
 interface AddingPurchase {
@@ -101,9 +103,16 @@ export function CreditCardInvoices() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Badge variant={invoice.isOpen ? 'default' : 'secondary'}>
-                    {invoice.isOpen ? 'Aberta' : 'Fechada'}
-                  </Badge>
+                  {(() => {
+                    const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+                    const statusLabel = allPaid ? 'Paga' : invoice.isOpen ? 'Aberta' : 'Fechada';
+                    const statusVariant = allPaid ? 'default' : invoice.isOpen ? 'secondary' : 'destructive';
+                    return (
+                      <Badge variant={statusVariant as any} className={allPaid ? 'bg-success text-success-foreground' : ''}>
+                        {statusLabel}
+                      </Badge>
+                    );
+                  })()}
                   <span className="text-lg font-bold text-destructive">
                     R$ {invoice.total.toFixed(2)}
                   </span>
@@ -184,6 +193,8 @@ export function CreditCardInvoices() {
                       cardName: invoice.cardName,
                       total: invoice.total,
                       periodLabel: invoice.period.label,
+                      periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
+                      periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
                     })}
                     disabled={invoice.total === 0}
                   >
