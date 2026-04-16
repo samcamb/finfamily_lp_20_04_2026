@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useCategories } from '@/hooks/useCategories';
+import { useCategories, Category } from '@/hooks/useCategories';
 import { useCategoryBudgets } from '@/hooks/useCategoryBudgets';
 import { useHousehold } from '@/hooks/useHousehold';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,17 +23,16 @@ interface CategoryFormData {
   icon: string;
   monthlyLimit: string;
   budgetPercentage: string;
+  budgetGroup: string;
 }
 
-const DEFAULT_PERCENTAGES: Record<string, number> = {
-  'Fixas': 40,
-  'Investimentos': 20,
-  'Wish List': 10,
-  'Transporte': 20,
-  'Emergências': 10,
-  'Lazer': 40,
-  'Alimentação': 30,
-};
+// Salary distribution groups
+const SALARY_GROUPS = [
+  { key: 'fixas', label: 'Fixas', percentage: 40 },
+  { key: 'variaveis', label: 'Variáveis', percentage: 30 },
+  { key: 'investimentos', label: 'Investimentos', percentage: 20 },
+  { key: 'wishlist', label: 'Wish List', percentage: 10 },
+];
 
 export function CategoriesSettings() {
   const { profile } = useAuth();
@@ -53,6 +52,7 @@ export function CategoriesSettings() {
     icon: 'tag',
     monthlyLimit: '',
     budgetPercentage: '',
+    budgetGroup: '',
   });
 
   useEffect(() => {
@@ -64,16 +64,17 @@ export function CategoriesSettings() {
   const incomeCategories = categories.filter(c => c.type === 'income');
   const expenseCategories = categories.filter(c => c.type === 'expense');
 
-  const invalidateCategories = () => {
+  const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['categories'] });
+    queryClient.invalidateQueries({ queryKey: ['category_budgets'] });
   };
 
   const resetForm = () => {
-    setFormData({ name: '', type: 'expense', icon: 'tag', monthlyLimit: '', budgetPercentage: '' });
+    setFormData({ name: '', type: 'expense', icon: 'tag', monthlyLimit: '', budgetPercentage: '', budgetGroup: '' });
     setEditingCategory(null);
   };
 
-  const handleOpenDialog = (category?: typeof categories[0]) => {
+  const handleOpenDialog = (category?: Category) => {
     if (category) {
       setEditingCategory(category.id);
       const budget = getBudgetForCategory(category.id);
@@ -82,7 +83,8 @@ export function CategoriesSettings() {
         type: category.type,
         icon: category.icon || 'tag',
         monthlyLimit: budget ? String(budget.monthly_limit) : '',
-        budgetPercentage: budget?.budget_percentage ? String(budget.budget_percentage) : (DEFAULT_PERCENTAGES[category.name] ? String(DEFAULT_PERCENTAGES[category.name]) : ''),
+        budgetPercentage: budget?.budget_percentage ? String(budget.budget_percentage) : '',
+        budgetGroup: category.budget_group || '',
       });
     } else {
       resetForm();
@@ -96,17 +98,28 @@ export function CategoriesSettings() {
     setIsSaving(true);
     try {
       let categoryId = editingCategory;
+      const catPayload: any = {
+        name: formData.name.trim(),
+        type: formData.type,
+        icon: formData.icon,
+      };
+      if (formData.type === 'expense' && formData.budgetGroup) {
+        catPayload.budget_group = formData.budgetGroup;
+      } else if (formData.type === 'income') {
+        catPayload.budget_group = null;
+      }
+
       if (editingCategory) {
         const { error } = await supabase
           .from('categories')
-          .update({ name: formData.name.trim(), type: formData.type, icon: formData.icon })
+          .update(catPayload)
           .eq('id', editingCategory);
         if (error) throw error;
         toast({ title: 'Categoria atualizada' });
       } else {
         const { data, error } = await supabase
           .from('categories')
-          .insert({ name: formData.name.trim(), type: formData.type, icon: formData.icon, household_id: profile.household_id })
+          .insert({ ...catPayload, household_id: profile.household_id })
           .select('id')
           .single();
         if (error) throw error;
@@ -120,7 +133,7 @@ export function CategoriesSettings() {
         await upsertBudget.mutateAsync({ category_id: categoryId, monthly_limit: limit, budget_percentage: pct });
       }
 
-      invalidateCategories();
+      invalidateAll();
       setIsDialogOpen(false);
       resetForm();
     } catch (error: any) {
@@ -139,16 +152,6 @@ export function CategoriesSettings() {
     }
   };
 
-  const handleSaveSalary = async () => {
-    const salary = parseFloat(salaryInput) || 0;
-    try {
-      await updateSalary.mutateAsync(salary);
-      toast({ title: 'Salário atualizado' });
-    } catch (error: any) {
-      toast({ title: 'Erro ao salvar salário', description: error.message, variant: 'destructive' });
-    }
-  };
-
   const handleCalculateLimits = async () => {
     const salary = parseFloat(salaryInput) || 0;
     if (salary <= 0) {
@@ -158,19 +161,32 @@ export function CategoriesSettings() {
 
     setIsCalculating(true);
     try {
-      // Save salary first
       await updateSalary.mutateAsync(salary);
 
-      // For each expense category, calculate limit based on percentage
       for (const cat of expenseCategories) {
         const budget = getBudgetForCategory(cat.id);
-        const pct = budget?.budget_percentage || DEFAULT_PERCENTAGES[cat.name] || 0;
-        if (pct > 0) {
-          const limit = Math.round((salary * pct) / 100);
-          await upsertBudget.mutateAsync({ category_id: cat.id, monthly_limit: limit, budget_percentage: pct });
+        const pct = budget?.budget_percentage || 0;
+        if (pct <= 0) continue;
+
+        let limit = 0;
+        if (cat.budget_group === 'variaveis') {
+          // Subcategory: pct is % of the 30% group
+          const groupTotal = salary * 0.30;
+          limit = Math.round((groupTotal * pct) / 100);
+        } else if (cat.budget_group === 'fixas') {
+          limit = Math.round((salary * pct) / 100);
+        } else if (cat.budget_group === 'investimentos') {
+          limit = Math.round((salary * pct) / 100);
+        } else if (cat.budget_group === 'wishlist') {
+          limit = Math.round((salary * pct) / 100);
+        } else {
+          limit = Math.round((salary * pct) / 100);
         }
+
+        await upsertBudget.mutateAsync({ category_id: cat.id, monthly_limit: limit, budget_percentage: pct });
       }
 
+      invalidateAll();
       toast({ title: 'Limites calculados!', description: `Limites atualizados com base no salário de R$ ${salary.toLocaleString('pt-BR')}` });
     } catch (error: any) {
       toast({ title: 'Erro ao calcular', description: error.message, variant: 'destructive' });
@@ -179,49 +195,26 @@ export function CategoriesSettings() {
     }
   };
 
-  const CategoryList = ({ items, type }: { items: typeof categories; type: CategoryType }) => (
-    <div className="space-y-2">
-      {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-4 text-center">
-          Nenhuma categoria de {type === 'income' ? 'receita' : 'despesa'}
-        </p>
-      ) : (
-        items.map((category) => {
-          const budget = getBudgetForCategory(category.id);
-          const pct = budget?.budget_percentage || DEFAULT_PERCENTAGES[category.name] || 0;
-          return (
-            <div key={category.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-              <div className="flex items-center gap-3">
-                <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${
-                  type === 'income' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
-                }`}>
-                  {renderCategoryIcon(category.icon)}
-                </div>
-                <div>
-                  <span className="font-medium">{category.name}</span>
-                  {type === 'expense' && (
-                    <p className="text-xs text-muted-foreground">
-                      {pct > 0 && <span>{pct}% do salário</span>}
-                      {pct > 0 && budget && budget.monthly_limit > 0 && ' · '}
-                      {budget && budget.monthly_limit > 0 && <span>Limite: R$ {budget.monthly_limit.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}/mês</span>}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(category)}>
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => handleDelete(category.id)} className="text-destructive hover:text-destructive">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          );
-        })
-      )}
-    </div>
-  );
+  const salary = parseFloat(salaryInput) || 0;
+
+  // Group expense categories by budget_group
+  const getCategoriesForGroup = (group: string) => expenseCategories.filter(c => c.budget_group === group);
+  const ungroupedExpenses = expenseCategories.filter(c => !c.budget_group);
+
+  const getGroupTotal = (group: string) => {
+    const groupPct = SALARY_GROUPS.find(g => g.key === group)?.percentage || 0;
+    return salary > 0 ? Math.round((salary * groupPct) / 100) : 0;
+  };
+
+  const getCatLimit = (cat: Category) => {
+    const budget = getBudgetForCategory(cat.id);
+    return budget?.monthly_limit || 0;
+  };
+
+  const getCatPct = (cat: Category) => {
+    const budget = getBudgetForCategory(cat.id);
+    return budget?.budget_percentage || 0;
+  };
 
   if (isLoading) {
     return (
@@ -243,7 +236,7 @@ export function CategoriesSettings() {
             Salário Mensal Planejado
           </CardTitle>
           <CardDescription>
-            Informe seu salário mensal e calcule os limites de cada categoria automaticamente com base nos percentuais definidos.
+            Informe seu salário e clique em "Calcular Limites" para distribuir automaticamente entre as categorias.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -255,23 +248,31 @@ export function CategoriesSettings() {
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="Ex: 5000.00"
+                placeholder="Ex: 10000.00"
                 value={salaryInput}
                 onChange={(e) => setSalaryInput(e.target.value)}
               />
             </div>
-            <Button variant="outline" onClick={handleSaveSalary} disabled={updateSalary.isPending}>
-              {updateSalary.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Salvar
-            </Button>
             <Button onClick={handleCalculateLimits} disabled={isCalculating}>
               {isCalculating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Calculator className="mr-2 h-4 w-4" />}
               Calcular Limites
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            Ao clicar em "Calcular Limites", os valores de cada categoria de despesa serão atualizados: Limite = Salário × Percentual.
-          </p>
+          {salary > 0 && (
+            <div className="mt-4 p-3 rounded-lg bg-muted/50 text-sm space-y-1">
+              <p className="font-medium">Distribuição do salário (R$ {salary.toLocaleString('pt-BR')}):</p>
+              {SALARY_GROUPS.map(g => (
+                <div key={g.key} className="flex justify-between text-muted-foreground">
+                  <span>{g.percentage}% {g.label}</span>
+                  <span>R$ {getGroupTotal(g.key).toLocaleString('pt-BR')}</span>
+                </div>
+              ))}
+              <div className="flex justify-between font-semibold border-t pt-1 mt-1">
+                <span>100% Total</span>
+                <span>R$ {salary.toLocaleString('pt-BR')}</span>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -331,6 +332,18 @@ export function CategoriesSettings() {
               </div>
               {formData.type === 'expense' && (
                 <>
+                  <div className="space-y-2">
+                    <Label>Grupo de orçamento</Label>
+                    <Select value={formData.budgetGroup} onValueChange={(v) => setFormData(prev => ({ ...prev, budgetGroup: v }))}>
+                      <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="fixas">Fixas (40% do salário)</SelectItem>
+                        <SelectItem value="variaveis">Variáveis (subcategoria dos 30%)</SelectItem>
+                        <SelectItem value="investimentos">Investimentos (20% do salário)</SelectItem>
+                        <SelectItem value="wishlist">Wish List (10% do salário)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-2">
                       <Label htmlFor="budget-pct">Percentual (%)</Label>
@@ -345,10 +358,14 @@ export function CategoriesSettings() {
                         onChange={(e) => {
                           const pct = e.target.value;
                           setFormData(prev => ({ ...prev, budgetPercentage: pct }));
-                          // Auto-calc limit if salary exists
-                          const salary = household?.monthly_salary || 0;
                           if (salary > 0 && pct) {
-                            const limit = Math.round((salary * parseFloat(pct)) / 100);
+                            const pctNum = parseFloat(pct);
+                            let limit = 0;
+                            if (formData.budgetGroup === 'variaveis') {
+                              limit = Math.round(((salary * 0.30) * pctNum) / 100);
+                            } else {
+                              limit = Math.round((salary * pctNum) / 100);
+                            }
                             setFormData(prev => ({ ...prev, budgetPercentage: pct, monthlyLimit: String(limit) }));
                           }
                         }}
@@ -368,7 +385,9 @@ export function CategoriesSettings() {
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    O percentual calcula o limite automaticamente com base no salário. Você pode editar o valor manualmente.
+                    {formData.budgetGroup === 'variaveis'
+                      ? 'O percentual é sobre os 30% de Variáveis do salário.'
+                      : 'O percentual é sobre o salário total.'}
                   </p>
                 </>
               )}
@@ -385,6 +404,7 @@ export function CategoriesSettings() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
+        {/* Income */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-success">
@@ -393,8 +413,35 @@ export function CategoriesSettings() {
             </CardTitle>
             <CardDescription>{incomeCategories.length} {incomeCategories.length === 1 ? 'categoria' : 'categorias'}</CardDescription>
           </CardHeader>
-          <CardContent><CategoryList items={incomeCategories} type="income" /></CardContent>
+          <CardContent>
+            <div className="space-y-2">
+              {incomeCategories.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4 text-center">Nenhuma categoria de receita</p>
+              ) : (
+                incomeCategories.map((cat) => (
+                  <div key={cat.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-success/10 text-success">
+                        {renderCategoryIcon(cat.icon)}
+                      </div>
+                      <span className="font-medium">{cat.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(cat)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleDelete(cat.id)} className="text-destructive hover:text-destructive">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
         </Card>
+
+        {/* Expenses - Hierarchical */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-destructive">
@@ -403,7 +450,115 @@ export function CategoriesSettings() {
             </CardTitle>
             <CardDescription>{expenseCategories.length} {expenseCategories.length === 1 ? 'categoria' : 'categorias'}</CardDescription>
           </CardHeader>
-          <CardContent><CategoryList items={expenseCategories} type="expense" /></CardContent>
+          <CardContent className="space-y-4">
+            {SALARY_GROUPS.map(group => {
+              const groupCats = getCategoriesForGroup(group.key);
+              if (groupCats.length === 0 && group.key !== 'variaveis') return null;
+              const groupTotal = getGroupTotal(group.key);
+              const isVariaveis = group.key === 'variaveis';
+
+              return (
+                <div key={group.key} className="space-y-1">
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded bg-muted/80">
+                    <span className="text-sm font-semibold">{group.percentage}% {group.label}</span>
+                    {salary > 0 && <span className="text-xs font-medium text-muted-foreground">R$ {groupTotal.toLocaleString('pt-BR')}</span>}
+                  </div>
+                  {isVariaveis ? (
+                    <div className="ml-4 space-y-1">
+                      {groupCats.map(cat => {
+                        const pct = getCatPct(cat);
+                        const limit = getCatLimit(cat);
+                        return (
+                          <div key={cat.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30">
+                            <div className="flex items-center gap-2">
+                              <div className="h-7 w-7 rounded flex items-center justify-center bg-destructive/10 text-destructive">
+                                {renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}
+                              </div>
+                              <div>
+                                <span className="text-sm font-medium">{cat.name}</span>
+                                <p className="text-xs text-muted-foreground">
+                                  {pct > 0 && <span>{pct}% das variáveis</span>}
+                                  {pct > 0 && limit > 0 && ' · '}
+                                  {limit > 0 && <span>R$ {limit.toLocaleString('pt-BR')}</span>}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(cat)}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(cat.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    groupCats.map(cat => {
+                      const pct = getCatPct(cat);
+                      const limit = getCatLimit(cat);
+                      return (
+                        <div key={cat.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 ml-2">
+                          <div className="flex items-center gap-2">
+                            <div className="h-7 w-7 rounded flex items-center justify-center bg-destructive/10 text-destructive">
+                              {renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}
+                            </div>
+                            <div>
+                              <span className="text-sm font-medium">{cat.name}</span>
+                              {(pct > 0 || limit > 0) && (
+                                <p className="text-xs text-muted-foreground">
+                                  {pct > 0 && <span>{pct}% do salário</span>}
+                                  {pct > 0 && limit > 0 && ' · '}
+                                  {limit > 0 && <span>R$ {limit.toLocaleString('pt-BR')}</span>}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(cat)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(cat.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Ungrouped expense categories */}
+            {ungroupedExpenses.length > 0 && (
+              <div className="space-y-1">
+                <div className="flex items-center px-2 py-1.5 rounded bg-muted/80">
+                  <span className="text-sm font-semibold">Outras</span>
+                </div>
+                {ungroupedExpenses.map(cat => (
+                  <div key={cat.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 ml-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-7 rounded flex items-center justify-center bg-destructive/10 text-destructive">
+                        {renderCategoryIcon(cat.icon, 'h-3.5 w-3.5')}
+                      </div>
+                      <span className="text-sm font-medium">{cat.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(cat)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(cat.id)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
         </Card>
       </div>
     </div>
