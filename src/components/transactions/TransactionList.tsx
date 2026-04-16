@@ -1,13 +1,15 @@
 import { Transaction } from '@/hooks/useTransactions';
+import { Category } from '@/hooks/useCategories';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, Pencil, Trash2, Building2, CreditCard, Wallet, FileText, ThumbsUp, ThumbsDown, RefreshCw, ArrowUp, ArrowDown } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, Copy, Building2, CreditCard, Wallet, FileText, ThumbsUp, ThumbsDown, RefreshCw, ArrowUp, ArrowDown } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { renderCategoryIcon } from '@/components/ui/icon-picker';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { InlineCategorySelect } from './InlineCategorySelect';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,12 +30,15 @@ interface TransactionListProps {
   onEdit: (transaction: Transaction) => void;
   onDelete: (id: string) => void;
   onTogglePaid?: (id: string, currentIsPaid: boolean) => void;
+  onDuplicate?: (transaction: Transaction) => void;
+  onChangeCategory?: (id: string, categoryId: string) => void;
+  categories?: Category[];
   sortField?: 'date' | 'amount' | 'description';
   sortDirection?: 'asc' | 'desc';
   onSort?: (field: 'date' | 'amount' | 'description') => void;
 }
 
-export function TransactionList({ transactions, isLoading, onEdit, onDelete, onTogglePaid, sortField, sortDirection, onSort }: TransactionListProps) {
+export function TransactionList({ transactions, isLoading, onEdit, onDelete, onTogglePaid, onDuplicate, onChangeCategory, categories = [], sortField, sortDirection, onSort }: TransactionListProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { accounts, cards, wallets } = useAllPaymentMethods();
 
@@ -204,8 +209,14 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    {transaction.category && !isInvoice ? (
+                  <TableCell className="hidden sm:table-cell" onClick={(e) => e.stopPropagation()}>
+                    {!isInvoice && onChangeCategory && categories.length > 0 ? (
+                      <InlineCategorySelect
+                        current={transaction.category as any}
+                        categories={categories}
+                        onChange={(categoryId) => onChangeCategory(transaction.id, categoryId)}
+                      />
+                    ) : transaction.category && !isInvoice ? (
                       <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'} className="gap-1">
                         {renderCategoryIcon(transaction.category.icon, 'h-3 w-3')}
                         {transaction.category.name}
@@ -248,6 +259,12 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                             <Pencil className="h-4 w-4 mr-2" />
                             Editar
                           </DropdownMenuItem>
+                          {onDuplicate && (
+                            <DropdownMenuItem onClick={() => onDuplicate(transaction)}>
+                              <Copy className="h-4 w-4 mr-2" />
+                              Duplicar
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem
                             onClick={() => setDeleteId(transaction.id)}
                             className="text-destructive focus:text-destructive"

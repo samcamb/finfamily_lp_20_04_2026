@@ -193,10 +193,12 @@ export function useTransactions(filters: TransactionFilters) {
             created_by_profile_id: profile.id,
             installment_number: i + 1,
             installment_total,
-            installment_group_id: installmentGroupId,
+          installment_group_id: installmentGroupId,
             date: installmentDate.toISOString().split('T')[0],
+            // Credit card installments stay unpaid until the consolidated invoice is paid
+            // (this restores the card's available limit when the invoice is settled).
             is_paid: transaction.payment_method_type === 'credit_card'
-              ? true
+              ? false
               : (i === 0 ? (transaction.is_paid ?? true) : false),
           });
         }
@@ -216,8 +218,10 @@ export function useTransactions(filters: TransactionFilters) {
           ...baseTransaction,
           household_id: profile.household_id,
           created_by_profile_id: profile.id,
+          // Credit card purchases are unpaid until the invoice is paid; this is what
+          // makes the available limit shrink and recover correctly.
           is_paid: transaction.payment_method_type === 'credit_card'
-            ? true
+            ? false
             : (transaction.is_paid ?? true),
         })
         .select()

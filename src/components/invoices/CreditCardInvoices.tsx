@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/accordion';
 import { PayInvoiceDialog } from './PayInvoiceDialog';
 import { TransactionDialog } from '@/components/transactions/TransactionDialog';
+import { useCategories } from '@/hooks/useCategories';
 
 interface PayingInvoice {
   cardId: string;
@@ -35,6 +36,7 @@ export function CreditCardInvoices() {
   const { invoices, isLoading } = useCreditCardInvoices(monthOffset);
   const [payingInvoice, setPayingInvoice] = useState<PayingInvoice | null>(null);
   const [addingPurchase, setAddingPurchase] = useState<AddingPurchase | null>(null);
+  const { categories } = useCategories();
 
   if (isLoading) {
     return (
@@ -155,7 +157,7 @@ export function CreditCardInvoices() {
                           </div>
                           <div className="flex items-center gap-3">
                             <span className="text-sm text-muted-foreground">
-                              {format(new Date(t.date), 'dd/MM')}
+                              {format(new Date(t.date + 'T00:00:00'), 'dd/MM')}
                             </span>
                             <span className="font-medium text-destructive">
                               R$ {Number(t.amount).toFixed(2)}
@@ -227,6 +229,7 @@ export function CreditCardInvoices() {
         <TransactionDialog
           open={!!addingPurchase}
           onOpenChange={(open) => !open && setAddingPurchase(null)}
+          categories={categories}
           preselectedPaymentMethod={{
             type: 'credit_card',
             id: addingPurchase.cardId,

@@ -21,9 +21,16 @@ export interface CreditCardInvoice {
     amount: number;
     description: string | null;
     date: string;
+    invoice_date: string;
+    category_id: string | null;
+    payment_method_id: string | null;
+    payment_method_type: 'bank_account' | 'credit_card' | 'wallet' | null;
+    installment_group_id: string | null;
     category?: {
+      id: string;
       name: string;
       icon: string;
+      type: 'income' | 'expense';
     } | null;
     installment_number?: number | null;
     installment_total?: number | null;
@@ -66,8 +73,9 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           .from('transactions')
           .select(`
             id, amount, description, date, is_paid, invoice_date,
-            installment_number, installment_total, created_by_profile_id,
-            category:categories(name, icon),
+            installment_number, installment_total, installment_group_id,
+            category_id, payment_method_id, payment_method_type, created_by_profile_id,
+            category:categories(id, name, icon, type),
             profile:profiles!transactions_created_by_profile_id_fkey(first_name)
           `)
           .eq('household_id', profile.household_id)
@@ -112,9 +120,9 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           dueDate,
           transactions: (transactions || []).map(t => ({
             ...t,
-            category: t.category as { name: string; icon: string } | null,
+            category: t.category as { id: string; name: string; icon: string; type: 'income' | 'expense' } | null,
             profile: t.profile as { first_name: string | null } | null,
-          })),
+          })) as any,
           total,
           isOpen,
         });

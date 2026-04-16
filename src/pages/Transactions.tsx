@@ -143,6 +143,23 @@ export default function Transactions() {
     queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
   };
 
+  const handleChangeCategory = async (id: string, categoryId: string) => {
+    await updateTransaction.mutateAsync({ id, category_id: categoryId } as any);
+  };
+
+  const handleDuplicate = async (t: Transaction) => {
+    await createTransaction.mutateAsync({
+      amount: Number(t.amount),
+      description: t.description ? `${t.description} (cópia)` : undefined,
+      date: format(new Date(), 'yyyy-MM-dd'),
+      category_id: t.category_id || undefined,
+      payment_method_id: t.payment_method_id || undefined,
+      payment_method_type: t.payment_method_type || undefined,
+      is_paid: t.payment_method_type === 'credit_card' ? false : true,
+      receipt_url: t.receipt_url || undefined,
+    });
+  };
+
   const handleCloseDialog = (open?: boolean) => {
     if (open === false || open === undefined) {
       setDialogOpen(false);
@@ -220,6 +237,9 @@ export default function Transactions() {
           onEdit={handleEdit}
           onDelete={handleDelete}
           onTogglePaid={handleTogglePaid}
+          onDuplicate={handleDuplicate}
+          onChangeCategory={handleChangeCategory}
+          categories={categories}
           sortField={sortField}
           sortDirection={sortDirection}
           onSort={handleSort}

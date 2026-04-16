@@ -1,4 +1,4 @@
-import { LayoutDashboard, Receipt, Settings, LogOut, Target, PieChart, Gauge } from "lucide-react";
+import { LayoutDashboard, Receipt, Settings, LogOut, Target, PieChart, Gauge, CreditCard, Plane, ChevronDown } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Sidebar,
@@ -11,36 +11,47 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { AvatarWithStatus } from "@/components/ui/avatar-with-status";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useHousehold } from "@/hooks/useHousehold";
+import { useCreditCards } from "@/hooks/usePaymentMethods";
 import finFamilyLogo from "@/assets/FinFamily_logo_quadrado.png";
 
-const mainNavItems = [
-  { title: "Visão Geral", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Lançamentos", url: "/transactions", icon: Receipt },
-  { title: "Limites de Gastos", url: "/budgets", icon: Gauge },
-  { title: "Metas", url: "/goals", icon: Target },
-  { title: "Relatórios", url: "/reports", icon: PieChart },
-  { title: "Configurações", url: "/settings", icon: Settings },
-];
+const PLAN_META: Record<string, { label: string; cls: string }> = {
+  free:      { label: 'Free',      cls: 'bg-slate-500/20 text-slate-400 border-slate-500/30' },
+  essential: { label: 'Essential', cls: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
+  direct:    { label: 'Direct',    cls: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' },
+  private:   { label: 'Private',   cls: 'bg-[#d4af50]/20 text-[#d4af50] border-[#d4af50]/30' },
+  // legacy
+  pro:       { label: 'Essential', cls: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
+  master:    { label: 'Private',   cls: 'bg-[#d4af50]/20 text-[#d4af50] border-[#d4af50]/30' },
+};
 
 export function AppSidebar() {
   const { state } = useSidebar();
   const location = useLocation();
   const { profile, signOut } = useAuth();
   const { household } = useHousehold();
+  const { cards } = useCreditCards();
   const collapsed = state === "collapsed";
 
-  const planLabel = household?.plan_tier === 'master' ? 'Master' : household?.plan_tier === 'pro' ? 'Pro' : 'Free';
-  const planClass = household?.plan_tier === 'master' ? 'bg-[#d4af50]/20 text-[#d4af50] border-[#d4af50]/30' : household?.plan_tier === 'pro' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+  const planKey = (household?.plan_tier || 'free') as string;
+  const plan = PLAN_META[planKey] || PLAN_META.free;
+
+  const hasGoals = planKey === 'direct' || planKey === 'private' || planKey === 'master';
+  const hasMiles = planKey === 'private' || planKey === 'master';
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
+  const isCardsActive = location.pathname.startsWith('/invoices');
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
@@ -57,16 +68,86 @@ export function AppSidebar() {
           <SidebarGroupLabel>Menu</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {mainNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
-                    <NavLink to={item.url}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/dashboard')} tooltip="Visão Geral">
+                  <NavLink to="/dashboard"><LayoutDashboard className="h-4 w-4" /><span>Visão Geral</span></NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/transactions')} tooltip="Lançamentos">
+                  <NavLink to="/transactions"><Receipt className="h-4 w-4" /><span>Lançamentos</span></NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              {/* Cartões: collapsible group */}
+              <Collapsible defaultOpen={isCardsActive} className="group/collapsible">
+                <SidebarMenuItem>
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuButton tooltip="Cartões" isActive={isCardsActive}>
+                      <CreditCard className="h-4 w-4" />
+                      <span>Cartões</span>
+                      <ChevronDown className="ml-auto h-3 w-3 transition-transform group-data-[state=open]/collapsible:rotate-180" />
+                    </SidebarMenuButton>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton asChild isActive={location.pathname === '/invoices'}>
+                          <NavLink to="/invoices">Todas as faturas</NavLink>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                      {cards.map((card) => (
+                        <SidebarMenuSubItem key={card.id}>
+                          <SidebarMenuSubButton asChild isActive={location.pathname === `/invoices/${card.id}`}>
+                            <NavLink to={`/invoices/${card.id}`}>{card.name}</NavLink>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
                 </SidebarMenuItem>
-              ))}
+              </Collapsible>
+
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/budgets')} tooltip="Limites de Gastos">
+                  <NavLink to="/budgets"><Gauge className="h-4 w-4" /><span>Limites de Gastos</span></NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/goals')} tooltip="Metas">
+                  <NavLink to="/goals">
+                    <Target className="h-4 w-4" />
+                    <span>Metas</span>
+                    {!hasGoals && !collapsed && (
+                      <Badge variant="outline" className="ml-auto text-[9px] px-1 py-0 bg-emerald-500/10 text-emerald-400 border-emerald-500/30">Direct</Badge>
+                    )}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/milhas')} tooltip="Controle de Milhas">
+                  <NavLink to="/milhas">
+                    <Plane className="h-4 w-4" />
+                    <span>Controle de Milhas</span>
+                    {!hasMiles && !collapsed && (
+                      <Badge variant="outline" className="ml-auto text-[9px] px-1 py-0 bg-[#d4af50]/10 text-[#d4af50] border-[#d4af50]/30">Private</Badge>
+                    )}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/reports')} tooltip="Relatórios">
+                  <NavLink to="/reports"><PieChart className="h-4 w-4" /><span>Relatórios</span></NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive('/settings')} tooltip="Configurações">
+                  <NavLink to="/settings"><Settings className="h-4 w-4" /><span>Configurações</span></NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -95,8 +176,8 @@ export function AppSidebar() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <p className="text-sm font-medium text-sidebar-foreground truncate">{profile?.first_name || "Usuário"}</p>
-                <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", planClass)}>
-                  {planLabel}
+                <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", plan.cls)}>
+                  {plan.label}
                 </Badge>
               </div>
               <button

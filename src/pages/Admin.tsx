@@ -350,8 +350,9 @@ export default function Admin() {
                             </SelectTrigger>
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
-                              <SelectItem value="pro">Pro</SelectItem>
-                              <SelectItem value="master">Master</SelectItem>
+                              <SelectItem value="essential">Essential</SelectItem>
+                              <SelectItem value="direct">Direct</SelectItem>
+                              <SelectItem value="private">Private</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -395,8 +396,9 @@ export default function Admin() {
                             </SelectTrigger>
                             <SelectContent className="bg-[#0d1829] border-white/10">
                               <SelectItem value="free">Free</SelectItem>
-                              <SelectItem value="pro">Pro</SelectItem>
-                              <SelectItem value="master">Master</SelectItem>
+                              <SelectItem value="essential">Essential</SelectItem>
+                              <SelectItem value="direct">Direct</SelectItem>
+                              <SelectItem value="private">Private</SelectItem>
                             </SelectContent>
                           </Select>
                         </TableCell>

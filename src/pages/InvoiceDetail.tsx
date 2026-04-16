@@ -1,59 +1,112 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+// Progress import removed — using inline bar to allow color tokens
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCreditCardInvoices } from '@/hooks/useCreditCardInvoices';
 import { useCreditCards } from '@/hooks/usePaymentMethods';
+import { useCategories } from '@/hooks/useCategories';
+import { useTransactions, Transaction } from '@/hooks/useTransactions';
 import { PayInvoiceDialog } from '@/components/invoices/PayInvoiceDialog';
 import { TransactionDialog } from '@/components/transactions/TransactionDialog';
+import { InlineCategorySelect } from '@/components/transactions/InlineCategorySelect';
+import { supabase } from '@/integrations/supabase/client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { toast } from 'sonner';
 import {
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
-  Calendar,
-  Clock,
-  ArrowLeft,
-  Plus,
-  Banknote,
-  CheckCircle2,
+  ChevronLeft, ChevronRight, CreditCard, Calendar, Clock, ArrowLeft,
+  Plus, Banknote, CheckCircle2, MoreHorizontal, Pencil, Copy, Trash2,
 } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 export default function InvoiceDetail() {
   const { cardId } = useParams<{ cardId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { profile } = useAuth();
   const [monthOffset, setMonthOffset] = useState(0);
   const { invoices, isLoading } = useCreditCardInvoices(monthOffset);
   const { cards } = useCreditCards();
+  const { categories } = useCategories();
+  const { updateTransaction, deleteTransaction, createTransaction } = useTransactions({ period: 'all' });
 
   const [payingInvoice, setPayingInvoice] = useState<{
-    cardId: string;
-    cardName: string;
-    total: number;
-    periodLabel: string;
-    periodStart?: string;
-    periodEnd?: string;
+    cardId: string; cardName: string; total: number;
+    periodLabel: string; periodStart?: string; periodEnd?: string;
   } | null>(null);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [addingPurchase, setAddingPurchase] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const card = cards.find(c => c.id === cardId);
   const invoice = invoices.find(inv => inv.cardId === cardId);
 
+  // === Card limit usage: sum of ALL unpaid CC transactions for this card ===
+  const { data: usedAmount = 0 } = useQuery({
+    queryKey: ['card-limit-used', cardId, profile?.household_id],
+    enabled: !!cardId && !!profile?.household_id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('transactions')
+        .select('amount')
+        .eq('household_id', profile!.household_id!)
+        .eq('payment_method_id', cardId!)
+        .eq('payment_method_type', 'credit_card')
+        .eq('is_paid', false);
+      return (data || []).reduce((s, t) => s + Number(t.amount), 0);
+    },
+  });
+
+  const limit = Number(card?.credit_limit || 0);
+  const usagePct = limit > 0 ? Math.min(100, (usedAmount / limit) * 100) : 0;
+  const usageColor = usagePct >= 90 ? 'text-destructive' : usagePct >= 70 ? 'text-warning' : 'text-success';
+
   const monthLabel = invoice?.period.label || format(
     new Date(new Date().setMonth(new Date().getMonth() + monthOffset)),
-    'MMMM yyyy',
-    { locale: ptBR }
+    'MMMM yyyy', { locale: ptBR }
   );
+
+  const handleChangeCategory = async (txId: string, categoryId: string) => {
+    await updateTransaction.mutateAsync({ id: txId, category_id: categoryId } as any);
+    queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+    queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+    toast.success('Categoria atualizada');
+  };
+
+  const handleDuplicate = async (t: any) => {
+    await createTransaction.mutateAsync({
+      amount: Number(t.amount),
+      description: t.description ? `${t.description} (cópia)` : undefined,
+      date: format(new Date(), 'yyyy-MM-dd'),
+      category_id: t.category_id || undefined,
+      payment_method_id: t.payment_method_id || undefined,
+      payment_method_type: t.payment_method_type || undefined,
+      is_paid: false,
+    });
+    toast.success('Lançamento duplicado');
+  };
+
+  const handleDelete = async (id: string) => {
+    await deleteTransaction.mutateAsync(id);
+    queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+    toast.success('Lançamento excluído');
+  };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/dashboard')}>
+          <Button variant="ghost" size="icon" onClick={() => navigate('/invoices')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div className="flex items-center gap-3 flex-1">
@@ -76,6 +129,32 @@ export default function InvoiceDetail() {
             );
           })()}
         </div>
+
+        {/* Limite do cartão */}
+        {limit > 0 && (
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-baseline justify-between">
+                <p className="text-sm font-medium">Limite do cartão</p>
+                <p className="text-xs text-muted-foreground">
+                  R$ {usedAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} de R$ {limit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className={`h-full transition-all ${usagePct >= 90 ? 'bg-destructive' : usagePct >= 70 ? 'bg-warning' : 'bg-success'}`}
+                  style={{ width: `${usagePct}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className={usageColor}>{usagePct.toFixed(0)}% utilizado</span>
+                <span className="font-medium text-success">
+                  Disponível: R$ {(limit - usedAmount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Month Navigation */}
         <div className="flex items-center justify-between">
@@ -131,11 +210,7 @@ export default function InvoiceDetail() {
                       const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
                       return (
                         <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setAddingPurchase(true)}
-                          >
+                          <Button variant="outline" size="sm" onClick={() => setAddingPurchase(true)}>
                             <Plus className="h-4 w-4 mr-1" />
                             Nova Compra
                           </Button>
@@ -171,32 +246,61 @@ export default function InvoiceDetail() {
                 {invoice.transactions.length > 0 ? (
                   <div className="divide-y">
                     {invoice.transactions.map((t) => (
-                      <div key={t.id} className="flex items-center justify-between p-4">
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                             <p className="font-medium text-sm truncate">{t.description || 'Sem descrição'}</p>
-                              {t.profile?.first_name && (
-                                <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0 shrink-0">
-                                  {t.profile.first_name}
-                                </Badge>
-                              )}
-                              {t.installment_total && t.installment_total > 1 && (
-                                <Badge variant="outline" className="text-xs shrink-0">
-                                  {t.installment_number}/{t.installment_total}
-                                </Badge>
-                              )}
-                              {t.is_paid && <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />}
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              {t.category?.name && `${t.category.name} • `}
-                              {format(new Date(t.date + 'T00:00:00'), 'dd/MM')}
-                            </p>
+                      <div key={t.id} className="flex items-start justify-between gap-3 p-4">
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          {/* Title row */}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-medium text-sm">{t.description || 'Sem descrição'}</p>
+                            {t.profile?.first_name && (
+                              <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0">
+                                {t.profile.first_name}
+                              </Badge>
+                            )}
+                            {t.installment_total && t.installment_total > 1 && (
+                              <Badge variant="outline" className="text-xs">
+                                {t.installment_number}/{t.installment_total}
+                              </Badge>
+                            )}
+                            {t.is_paid && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
+                          </div>
+                          {/* Meta row: inline category + date */}
+                          <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+                            <InlineCategorySelect
+                              current={t.category as any}
+                              categories={categories}
+                              onChange={(catId) => handleChangeCategory(t.id, catId)}
+                              restrictType="expense"
+                            />
+                            <span>•</span>
+                            <span>{format(new Date(t.date + 'T00:00:00'), 'dd/MM/yyyy')}</span>
                           </div>
                         </div>
-                        <span className="font-semibold text-sm text-destructive ml-3">
-                          R$ {Number(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-semibold text-sm text-destructive">
+                            R$ {Number(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setEditingTx(t as any)}>
+                                <Pencil className="h-4 w-4 mr-2" /> Editar
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleDuplicate(t)}>
+                                <Copy className="h-4 w-4 mr-2" /> Duplicar
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => setDeleteId(t.id)}
+                                className="text-destructive focus:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" /> Excluir
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -219,9 +323,48 @@ export default function InvoiceDetail() {
         <TransactionDialog
           open={addingPurchase}
           onOpenChange={(open) => { if (!open) setAddingPurchase(false); }}
+          categories={categories}
           preselectedPaymentMethod={{ type: 'credit_card', id: cardId }}
+          onSubmit={async (data) => {
+            await createTransaction.mutateAsync(data);
+            setAddingPurchase(false);
+          }}
         />
       )}
+
+      {editingTx && (
+        <TransactionDialog
+          open={!!editingTx}
+          onOpenChange={(open) => { if (!open) setEditingTx(null); }}
+          transaction={editingTx}
+          categories={categories}
+          onSubmit={async (data) => {
+            await updateTransaction.mutateAsync({ id: editingTx.id, ...data } as any);
+            setEditingTx(null);
+            toast.success('Lançamento atualizado');
+          }}
+        />
+      )}
+
+      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lançamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação não pode ser desfeita. O lançamento será removido da fatura.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => { if (deleteId) { handleDelete(deleteId); setDeleteId(null); } }}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }
