@@ -67,7 +67,7 @@ const formatBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
 export function ImportStatementDialog({ open, onOpenChange, accountType, accountId, accountName }: Props) {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const { categories, createCategory } = useCategories();
   const { toast } = useToast();
   const queryClient = useQueryClient();
