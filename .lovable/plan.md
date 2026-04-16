@@ -1,108 +1,53 @@
 
 
-## Investigação rápida
-<lov-tool-use id="toolu_vrtx_013wHeDSE1kWgy5yRuNfG9Ff" name="code--view" integration-id="code" data="{\"file_path\": \"src/components/settings/AccountsSettings.tsx\", \"lines\": \"1-50\"}">
-</lov-tool-use>
+# Plano: Corrigir erro de importação JSON + endurecer validação
 
-<lov-tool-use id="toolu_vrtx_01YEVp47LoTutn5VH1FtUZxW" name="code--view" integration-id="code" data="{\"file_path\": \"supabase/functions/n8n-transaction-handler/index.ts\"}">
-</lov-tool-use>
-<lov-plan>
+## Causa do erro (investigada)
 
-# Plano: Importação em Massa de Extratos / Faturas via IA
+1. **Auth falhando silenciosamente na edge function.** A função usa `supabase.auth.getClaims(token)` (API instável via esm.sh sem versão fixa) + `verify_jwt = true` no config. Logs mostram `shutdown`/`booted` mas **nenhum log do request** → o gateway está rejeitando ou a validação interna explode antes de logar. Resultado no cliente: "Edge Function returned a non-2xx status code".
 
-## Conceito
+2. **Não é problema do JSON do agente.** O JSON está bem formado e bate com o schema do `normalizeExternalJson`.
 
-Em **Configurações → Contas / Cartões / Carteiras**, cada item ganha um menu **"Importar extrato"** que abre um diálogo onde o usuário cola texto, faz upload de PDF/imagem ou cola um JSON pronto (do agente que ele já criou). A IA do Lovable AI Gateway converte tudo num array de transações e pré-visualiza antes de salvar em massa.
+## Correções
 
-## Arquitetura
+### 1. Edge function `import-statement` — simplificar auth
+- Trocar `getClaims` por `supabase.auth.getUser(token)` (API estável e suficiente).
+- Manter `verify_jwt = true` no config (Supabase já valida JWT antes do handler) **ou** mudar para `false` e validar manualmente — vou padronizar com `verify_jwt = true` + `getUser` como fallback.
+- Adicionar **logs detalhados** no início (`console.log("import-statement called", { hasAuth, bodyKeys })`) pra próximas depurações.
+- Pinar versão do supabase-js: `https://esm.sh/@supabase/supabase-js@2.45.0`.
+- Retornar erros em formato `{ error: string }` com status 200 quando vier de validação (evita o "non-2xx" genérico no cliente que esconde a mensagem real).
 
-```text
-┌──────────────────────┐     ┌────────────────────────┐     ┌──────────────────────┐
-│ ImportStatementDialog│ ──▶ │ Edge: import-statement │ ──▶ │ Lovable AI Gateway   │
-│ (UI: cola/upload)    │     │ - parseia PDF/imagem   │     │ google/gemini-2.5-pro│
-│                      │     │ - chama IA c/ prompt   │     │ (com tool_choice)    │
-└──────────┬───────────┘     │ - retorna JSON         │     └──────────┬───────────┘
-           │                  └────────────┬───────────┘                │
-           │  ◀───────────── preview JSON ◀┘                            │
-           │                                                            │
-           ▼                                                            │
-   Tabela de pré-visualização                                           │
-   (editar categoria/data/valor por linha)                              │
-           │                                                            │
-           ▼                                                            │
-   "Importar X transações" → INSERT bulk em `transactions`              │
-   (vinculado à conta/cartão/carteira selecionada)                      │
-```
+### 2. `ImportStatementDialog.tsx` — validação + tratamento de transfer
+- Antes de chamar a função, validar localmente cada item do JSON: campos obrigatórios (`amount`, `description`, `date`, `type`), tipos válidos. Mostrar erro amigável listando linhas problemáticas.
+- **Transferências (`type: "transfer"`)**: hoje viram um `expense` com `is_transfer=true` no insert, mas não criam o débito + crédito espelhado nem o registro em `transfers`. Solução pragmática para essa importação em massa: **converter `transfer` para `expense`** com aviso visual (badge "Transfer → tratada como despesa") e deixar o usuário desmarcar se quiser. Adicionar um helper na UI explicando: "Transferências precisam ser registradas pela tela Transferências; aqui foram convertidas em saídas pra refletir o débito da conta".
+- Mostrar mensagem de erro do edge function (`data.error`) com mais clareza no toast.
 
-## 1. Edge Function: `import-statement`
+### 3. Recomendações para o agente externo (resposta direta ao usuário)
+O JSON dele já está ótimo. Pequenos ajustes que evitam erros:
 
-Nova função `supabase/functions/import-statement/index.ts`:
+| Campo | Recomendação |
+|---|---|
+| `amount` | Sempre número positivo (já faz) — mas garantir que **nunca venha string** (`"200.00"` quebraria). |
+| `date` | Sempre `YYYY-MM-DD` válido. Nunca `null` nem `""`. |
+| `type` | Limitar a `"income" \| "expense" \| "transfer"`. Padrão `expense` se incerto. |
+| `categoryName` | **Apenas as 12 categorias** do prompt. Se a IA inventar ("Outros" em vez de "Outras despesas"), o sistema cria categoria nova — feio. Reforçar no prompt: "Use SOMENTE os nomes exatos da lista". |
+| `is_paid` | `true` para extrato bancário, `false` só para fatura de cartão em aberto. |
+| `installment_total` | `null` ou inteiro. Nunca string. |
+| `accountName` | Pode vir vazio — o sistema usa o cartão/conta selecionado na UI, então **na importação via dialog esse campo é ignorado**. Pode até remover. |
+| `toAccountName` | Não usado pelo importador (transfer vira expense). Pode remover. |
+| `action_intent` / `action` | Ignorados pelo importador. Pode remover pra reduzir payload. |
 
-- Recebe `{ accountType, accountId, accountName, rawText?, fileBase64?, fileMime?, preParsedJson? }`.
-- Valida JWT do usuário (pega `household_id` via SDK autenticado).
-- Se `preParsedJson` for enviado → pula IA, usa direto (caso o usuário cole o output do agente próprio dele).
-- Senão chama Lovable AI (`google/gemini-2.5-pro`) com:
-  - O **mesmo system prompt** que o usuário forneceu (categorização estrita em 12 categorias, formato JSON, regras de `is_paid`, datas ISO, parcelamentos).
-  - Para PDF/imagem: enviar como `image_url` (Gemini multimodal aceita base64 inline).
-  - `tools` com schema obrigatório (array de transações) → garante JSON válido sem markdown.
-- Retorna `{ transactions: [...], parsed_count }` para o cliente revisar.
-- Tratar 429/402 do gateway → repassar ao cliente com mensagem amigável.
-
-## 2. Componente: `ImportStatementDialog`
-
-`src/components/settings/ImportStatementDialog.tsx`
-
-**Props:** `{ open, onOpenChange, accountType: 'bank'|'card'|'wallet', accountId, accountName }`
-
-**Etapa 1 — Entrada:**
-- Tabs: **Texto** | **PDF/Imagem** | **JSON pronto**.
-- "Texto" → `<Textarea>` para colar extrato bruto.
-- "PDF/Imagem" → `<Input type=file accept=".pdf,image/*">`, lê via FileReader → base64.
-- "JSON pronto" → `<Textarea>` para colar array vindo do agente externo.
-- Botão **"Analisar"** chama edge function.
-
-**Etapa 2 — Preview (tabela editável):**
-- Lista todas as transações detectadas com colunas: data, descrição, categoria (Select editável reaproveitando categorias do household), valor, tipo, status (`is_paid`), parcelas.
-- Checkbox por linha para incluir/excluir.
-- Botão **"Importar N transações"** → bulk INSERT em `transactions` com `household_id`, `payment_method_id = accountId`, `payment_method_type = accountType`. Para cartão, `is_paid: false` (igual regra atual). Trigger SQL `set_invoice_date` cuida do `invoice_date` automaticamente.
-- Toast com sucesso e fechamento.
-
-## 3. Mapeamento de categorias
-
-A IA devolve `categoryName` como string ("Alimentação", "Salário", etc.). No edge function (ou no momento do bulk insert) vamos:
-- Buscar categoria existente no household por `lower(name)` + `type`.
-- Se não existe, criar (fluxo igual ao do `n8n-transaction-handler` → `resolveCategory`). Assim o usuário não precisa pré-cadastrar as 12 categorias.
-
-## 4. Integração com `AccountsSettings.tsx`
-
-Em cada item de **Conta Bancária / Cartão / Carteira**, adicionar opção **"Importar extrato"** no `DropdownMenu` (ao lado de Editar/Excluir). Ao clicar abre `ImportStatementDialog` com o `accountId` e `accountType` certos.
-
-## 5. Sobre o agente externo do usuário
-
-O prompt do agente já está perfeito e devolve exatamente o array que precisamos. A aba **"JSON pronto"** permite colar diretamente esse output. **Recomendações pequenas pro agente:**
-- Garantir que `accountName` venha sempre como string (nunca null) — já está implícito no fluxo PASSO 2.
-- Manter `installment_total` como inteiro ou null (já está).
-- Nada mais a mudar — o sistema vai aceitar o JSON dele e mapear categorias automaticamente.
-
-## 6. config.toml
-
-Adicionar bloco para a nova função:
-```toml
-[functions.import-statement]
-verify_jwt = true
-```
+**Resumo curto pro prompt do agente**: "Retorne SOMENTE os campos `amount` (number), `description` (string), `categoryName` (string da lista), `type` ('income'|'expense'|'transfer'), `date` ('YYYY-MM-DD'), `installment_total` (int|null), `is_paid` (boolean). Use exatamente os nomes das 12 categorias listadas."
 
 ## Arquivos alterados
 
 | Arquivo | Ação |
 |---|---|
-| `supabase/functions/import-statement/index.ts` | Nova edge function (parse + IA + retorno) |
-| `supabase/config.toml` | Registrar a função com `verify_jwt = true` |
-| `src/components/settings/ImportStatementDialog.tsx` | Novo componente (entrada + preview + insert) |
-| `src/components/settings/AccountsSettings.tsx` | Item "Importar extrato" no dropdown de cada conta/cartão/carteira |
+| `supabase/functions/import-statement/index.ts` | Trocar `getClaims`→`getUser`, pinar versão SDK, logs detalhados, retornar `error` com 200 em validações |
+| `src/components/settings/ImportStatementDialog.tsx` | Validação local pré-envio, conversão visível de `transfer`→`expense`, exibir mensagem de erro real |
 
 ## O que NÃO muda
-- Trigger `set_invoice_date` continua resolvendo `invoice_date` para cartão.
-- `n8n-transaction-handler` permanece exatamente igual.
-- RLS, lógica de saldos, fluxo de pagar fatura.
+- Schema de `transactions`, RLS, triggers de `invoice_date`.
+- Lógica de cartão (`is_paid=false` para limite).
+- Fluxo da aba Texto/PDF (continua chamando IA).
 
