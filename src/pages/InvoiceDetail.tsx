@@ -4,7 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+// Progress import removed — using inline bar to allow color tokens
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCreditCardInvoices } from '@/hooks/useCreditCardInvoices';
 import { useCreditCards } from '@/hooks/usePaymentMethods';
@@ -68,7 +68,7 @@ export default function InvoiceDetail() {
 
   const limit = Number(card?.credit_limit || 0);
   const usagePct = limit > 0 ? Math.min(100, (usedAmount / limit) * 100) : 0;
-  const usageColor = usagePct >= 90 ? 'bg-destructive' : usagePct >= 70 ? 'bg-warning' : 'bg-success';
+  const usageColor = usagePct >= 90 ? 'text-destructive' : usagePct >= 70 ? 'text-warning' : 'text-success';
 
   const monthLabel = invoice?.period.label || format(
     new Date(new Date().setMonth(new Date().getMonth() + monthOffset)),
@@ -140,9 +140,14 @@ export default function InvoiceDetail() {
                   R$ {usedAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} de R$ {limit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               </div>
-              <Progress value={usagePct} className="h-2" indicatorClassName={usageColor} />
+              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className={`h-full transition-all ${usagePct >= 90 ? 'bg-destructive' : usagePct >= 70 ? 'bg-warning' : 'bg-success'}`}
+                  style={{ width: `${usagePct}%` }}
+                />
+              </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">{usagePct.toFixed(0)}% utilizado</span>
+                <span className={usageColor}>{usagePct.toFixed(0)}% utilizado</span>
                 <span className="font-medium text-success">
                   Disponível: R$ {(limit - usedAmount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
