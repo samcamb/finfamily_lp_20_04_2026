@@ -12,6 +12,14 @@ interface BudgetOverviewProps {
   transactions: Transaction[];
 }
 
+const GROUP_ORDER = ['fixas', 'variaveis', 'investimentos', 'wishlist'];
+const GROUP_LABELS: Record<string, string> = {
+  fixas: 'Fixas (40%)',
+  variaveis: 'Variáveis (30%)',
+  investimentos: 'Investimentos (20%)',
+  wishlist: 'Wish List (10%)',
+};
+
 export function BudgetOverview({ budgets, categories, transactions }: BudgetOverviewProps) {
   if (budgets.length === 0) return null;
 
@@ -34,6 +42,41 @@ export function BudgetOverview({ budgets, categories, transactions }: BudgetOver
 
   if (items.length === 0) return null;
 
+  // Group items by budget_group
+  const grouped: Record<string, typeof items> = {};
+  const ungrouped: typeof items = [];
+  
+  for (const item of items) {
+    const group = item.category.budget_group;
+    if (group && GROUP_ORDER.includes(group)) {
+      if (!grouped[group]) grouped[group] = [];
+      grouped[group].push(item);
+    } else {
+      ungrouped.push(item);
+    }
+  }
+
+  const renderItem = (item: typeof items[0], indent = false) => {
+    const color = item.pct > 100 ? 'text-destructive' : item.pct >= 80 ? 'text-warning' : 'text-success';
+    const progressColor = item.pct > 100 ? '[&>div]:bg-destructive' : item.pct >= 80 ? '[&>div]:bg-warning' : '[&>div]:bg-success';
+    return (
+      <div key={item.budget.id} className={`space-y-1 ${indent ? 'ml-4' : ''}`}>
+        <div className="flex items-center justify-between text-sm">
+          <div className="flex items-center gap-2">
+            <span className={color}>
+              {renderCategoryIcon(item.category.icon, 'h-3.5 w-3.5')}
+            </span>
+            <span className="font-medium">{item.category.name}</span>
+          </div>
+          <span className={`text-xs font-semibold ${color}`}>
+            R$ {item.spent.toFixed(0)} / R$ {item.budget.monthly_limit.toFixed(0)}
+          </span>
+        </div>
+        <Progress value={Math.min(item.pct, 100)} className={`h-2 ${progressColor}`} />
+      </div>
+    );
+  };
+
   return (
     <Card>
       <CardHeader className="pb-2 px-3 sm:px-6">
@@ -42,27 +85,25 @@ export function BudgetOverview({ budgets, categories, transactions }: BudgetOver
           Orçamento do Mês
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-3 sm:px-6 space-y-3">
-        {items.map(({ budget, category, spent, pct }) => {
-          const color = pct > 100 ? 'text-destructive' : pct >= 80 ? 'text-warning' : 'text-success';
-          const progressColor = pct > 100 ? '[&>div]:bg-destructive' : pct >= 80 ? '[&>div]:bg-warning' : '[&>div]:bg-success';
+      <CardContent className="px-3 sm:px-6 space-y-4">
+        {GROUP_ORDER.map(group => {
+          const groupItems = grouped[group];
+          if (!groupItems || groupItems.length === 0) return null;
+          const isVariaveis = group === 'variaveis';
           return (
-            <div key={budget.id} className="space-y-1">
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2">
-                  <span className={color}>
-                    {renderCategoryIcon(category.icon, 'h-3.5 w-3.5')}
-                  </span>
-                  <span className="font-medium">{category.name}</span>
-                </div>
-                <span className={`text-xs font-semibold ${color}`}>
-                  R$ {spent.toFixed(0)} / R$ {budget.monthly_limit.toFixed(0)}
-                </span>
-              </div>
-              <Progress value={Math.min(pct, 100)} className={`h-2 ${progressColor}`} />
+            <div key={group} className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                {GROUP_LABELS[group]}
+              </p>
+              {groupItems.map(item => renderItem(item, isVariaveis))}
             </div>
           );
         })}
+        {ungrouped.length > 0 && (
+          <div className="space-y-2">
+            {ungrouped.map(item => renderItem(item))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

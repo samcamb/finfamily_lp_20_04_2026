@@ -21,22 +21,32 @@ const signupSchema = z.object({
 
 type SignupForm = z.infer<typeof signupSchema>;
 
-const DEFAULT_CATEGORIES = [
-  // Despesas com porcentagens padrão
-  { name: 'Fixas', icon: 'home', type: 'expense' as const, percentage: 40 },
-  { name: 'Investimentos', icon: 'trending-up', type: 'expense' as const, percentage: 20 },
-  { name: 'Wish List', icon: 'gift', type: 'expense' as const, percentage: 10 },
-  { name: 'Transporte', icon: 'car', type: 'expense' as const, percentage: 20 },
-  { name: 'Emergências', icon: 'shield', type: 'expense' as const, percentage: 10 },
-  { name: 'Lazer', icon: 'gamepad-2', type: 'expense' as const, percentage: 40 },
-  { name: 'Alimentação', icon: 'utensils', type: 'expense' as const, percentage: 30 },
-  // Receitas padrão
-  { name: 'Salário', icon: 'briefcase', type: 'income' as const, percentage: 0 },
-  { name: 'Freelance', icon: 'laptop', type: 'income' as const, percentage: 0 },
-  { name: 'Rendimentos', icon: 'bar-chart', type: 'income' as const, percentage: 0 },
-  { name: 'Presente', icon: 'gift', type: 'income' as const, percentage: 0 },
-  { name: 'Outros', icon: 'plus-circle', type: 'income' as const, percentage: 0 },
+// Expense categories with budget groups and percentages
+const DEFAULT_EXPENSE_CATEGORIES = [
+  { name: 'Fixas', icon: 'home', budget_group: 'fixas', percentage: 40 },
+  { name: 'Lazer', icon: 'gamepad-2', budget_group: 'variaveis', percentage: 40 },
+  { name: 'Alimentação', icon: 'utensils', budget_group: 'variaveis', percentage: 30 },
+  { name: 'Emergências', icon: 'shield', budget_group: 'variaveis', percentage: 20 },
+  { name: 'Transporte', icon: 'car', budget_group: 'variaveis', percentage: 10 },
+  { name: 'Investimentos', icon: 'trending-up', budget_group: 'investimentos', percentage: 20 },
+  { name: 'Wish List', icon: 'gift', budget_group: 'wishlist', percentage: 10 },
+  { name: 'Outras despesas', icon: 'plus-circle', budget_group: null, percentage: 0 },
 ];
+
+const DEFAULT_INCOME_CATEGORIES = [
+  { name: 'Salário', icon: 'briefcase' },
+  { name: 'Empréstimos', icon: 'hand-coins' },
+  { name: 'Investimentos', icon: 'trending-up' },
+  { name: 'Outras receitas', icon: 'plus-circle' },
+];
+
+// Salary group percentages
+const SALARY_GROUPS: Record<string, number> = {
+  fixas: 40,
+  variaveis: 30,
+  investimentos: 20,
+  wishlist: 10,
+};
 
 export default function NewAccount() {
   const [isLoading, setIsLoading] = useState(false);
@@ -51,17 +61,14 @@ export default function NewAccount() {
   const onSubmit = async (data: SignupForm) => {
     setIsLoading(true);
     try {
-      // 1. Create user account
       const result = await signUp(data.email, data.password, data.firstName);
       if (result.error) throw result.error;
       
       const userId = result.data?.user?.id;
       if (!userId) throw new Error('Erro ao criar conta. Tente novamente.');
 
-      // Wait for session to be established
       await new Promise(resolve => setTimeout(resolve, 500));
 
-      // 2. Create household
       const { data: household, error: householdError } = await supabase
         .from('households')
         .insert({ name: data.familyName, created_by: userId })
@@ -70,7 +77,6 @@ export default function NewAccount() {
       
       if (householdError) throw householdError;
 
-      // 3. Update profile with household_id
       const { error: profileError } = await supabase
         .from('profiles')
         .update({ household_id: household.id, first_name: data.firstName })
@@ -78,7 +84,6 @@ export default function NewAccount() {
       
       if (profileError) throw profileError;
 
-      // 4. Assign parent role (ignore if already exists)
       await supabase
         .from('user_roles')
         .upsert(
@@ -86,33 +91,41 @@ export default function NewAccount() {
           { onConflict: 'user_id,role' }
         );
 
-      // Small delay to ensure profile update is visible to RLS
       await new Promise(resolve => setTimeout(resolve, 300));
 
-      // 5. Create default categories
-      const categories = DEFAULT_CATEGORIES.map(cat => ({
+      // Create expense categories
+      const expenseCats = DEFAULT_EXPENSE_CATEGORIES.map(cat => ({
         name: cat.name,
         icon: cat.icon,
-        type: cat.type,
+        type: 'expense' as const,
+        household_id: household.id,
+        budget_group: cat.budget_group,
+      }));
+
+      // Create income categories
+      const incomeCats = DEFAULT_INCOME_CATEGORIES.map(cat => ({
+        name: cat.name,
+        icon: cat.icon,
+        type: 'income' as const,
         household_id: household.id,
       }));
 
       const { data: createdCategories, error: catError } = await supabase
         .from('categories')
-        .insert(categories)
+        .insert([...expenseCats, ...incomeCats])
         .select();
       
       if (catError) throw catError;
 
-      // 6. Create category budgets with default percentages for expense categories
+      // Create category budgets with correct percentages
       if (createdCategories) {
         const budgets = createdCategories
           .filter(cat => {
-            const def = DEFAULT_CATEGORIES.find(d => d.name === cat.name);
-            return def && def.type === 'expense' && def.percentage > 0;
+            const def = DEFAULT_EXPENSE_CATEGORIES.find(d => d.name === cat.name);
+            return def && def.percentage > 0;
           })
           .map(cat => {
-            const def = DEFAULT_CATEGORIES.find(d => d.name === cat.name)!;
+            const def = DEFAULT_EXPENSE_CATEGORIES.find(d => d.name === cat.name)!;
             return {
               category_id: cat.id,
               household_id: household.id,
@@ -127,8 +140,6 @@ export default function NewAccount() {
       }
 
       toast({ title: 'Conta criada!', description: `Família "${data.familyName}" configurada com sucesso.` });
-      
-      // Force reload to ensure clean auth state with the new profile
       window.location.href = '/dashboard';
     } catch (error: any) {
       toast({ 

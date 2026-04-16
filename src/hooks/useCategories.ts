@@ -8,6 +8,8 @@ export interface Category {
   icon: string;
   type: 'income' | 'expense';
   household_id: string;
+  parent_category_id: string | null;
+  budget_group: string | null;
   created_at: string;
 }
 
@@ -33,7 +35,7 @@ export function useCategories() {
   });
 
   const createCategory = useMutation({
-    mutationFn: async (category: { name: string; icon: string; type: 'income' | 'expense' }) => {
+    mutationFn: async (category: { name: string; icon: string; type: 'income' | 'expense'; parent_category_id?: string | null; budget_group?: string | null }) => {
       if (!profile?.household_id) {
         throw new Error('User not associated with a household');
       }
@@ -89,6 +91,10 @@ export function useCategories() {
   const incomeCategories = categories.filter(c => c.type === 'income');
   const expenseCategories = categories.filter(c => c.type === 'expense');
 
+  const getSubcategories = (budgetGroup: string) => {
+    return expenseCategories.filter(c => c.budget_group === budgetGroup);
+  };
+
   return {
     categories,
     incomeCategories,
@@ -97,6 +103,7 @@ export function useCategories() {
     error,
     createCategory,
     updateCategory,
-    deleteCategory
+    deleteCategory,
+    getSubcategories
   };
 }
