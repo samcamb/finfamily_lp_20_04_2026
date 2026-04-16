@@ -123,9 +123,22 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         try {
           arr = JSON.parse(jsonText);
         } catch {
-          throw new Error('JSON inválido.');
+          throw new Error('JSON inválido — verifique se é um array bem formado.');
         }
         if (!Array.isArray(arr)) throw new Error('O JSON deve ser um array.');
+        const issues: string[] = [];
+        arr.forEach((t: any, i: number) => {
+          if (!t || typeof t !== 'object') return issues.push(`Linha ${i + 1}: item inválido`);
+          if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount <= 0)
+            issues.push(`Linha ${i + 1}: amount precisa ser número > 0`);
+          if (!t.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.date)))
+            issues.push(`Linha ${i + 1}: date precisa ser "YYYY-MM-DD"`);
+          if (!['income', 'expense', 'transfer'].includes(t.type))
+            issues.push(`Linha ${i + 1}: type inválido ("${t.type}")`);
+        });
+        if (issues.length > 0) {
+          throw new Error(issues.slice(0, 5).join(' | ') + (issues.length > 5 ? ` (+${issues.length - 5} outros)` : ''));
+        }
         payload.preParsedJson = arr;
       }
 
