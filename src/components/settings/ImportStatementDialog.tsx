@@ -328,11 +328,18 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
                         />
                       </TableCell>
                       <TableCell>
-                        <Input
-                          value={t.description}
-                          onChange={(e) => updateTx(i, { description: e.target.value })}
-                          className="h-8"
-                        />
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={t.description}
+                            onChange={(e) => updateTx(i, { description: e.target.value })}
+                            className="h-8"
+                          />
+                          {t.type === 'transfer' && (
+                            <Badge variant="outline" className="text-xs whitespace-nowrap">
+                              Transfer → despesa
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Select
