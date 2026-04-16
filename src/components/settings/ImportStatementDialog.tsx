@@ -32,7 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, FileText, Image as ImageIcon, Code2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Loader2, FileText, Image as ImageIcon, Code2, AlertTriangle } from 'lucide-react';
 
 type AccountType = 'bank' | 'card' | 'wallet';
 
@@ -121,9 +123,22 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         try {
           arr = JSON.parse(jsonText);
         } catch {
-          throw new Error('JSON inválido.');
+          throw new Error('JSON inválido — verifique se é um array bem formado.');
         }
         if (!Array.isArray(arr)) throw new Error('O JSON deve ser um array.');
+        const issues: string[] = [];
+        arr.forEach((t: any, i: number) => {
+          if (!t || typeof t !== 'object') return issues.push(`Linha ${i + 1}: item inválido`);
+          if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount <= 0)
+            issues.push(`Linha ${i + 1}: amount precisa ser número > 0`);
+          if (!t.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.date)))
+            issues.push(`Linha ${i + 1}: date precisa ser "YYYY-MM-DD"`);
+          if (!['income', 'expense', 'transfer'].includes(t.type))
+            issues.push(`Linha ${i + 1}: type inválido ("${t.type}")`);
+        });
+        if (issues.length > 0) {
+          throw new Error(issues.slice(0, 5).join(' | ') + (issues.length > 5 ? ` (+${issues.length - 5} outros)` : ''));
+        }
         payload.preParsedJson = arr;
       }
 
@@ -139,7 +154,9 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         toast({ title: `${txs.length} transações detectadas`, description: 'Revise antes de importar.' });
       }
     } catch (e: any) {
-      toast({ title: 'Erro na análise', description: e.message, variant: 'destructive' });
+      const msg = e?.message || (typeof e === 'string' ? e : 'Erro desconhecido');
+      console.error('Analyze error:', e);
+      toast({ title: 'Erro na análise', description: msg, variant: 'destructive' });
     } finally {
       setAnalyzing(false);
     }
@@ -262,6 +279,12 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
               </TabsContent>
 
               <TabsContent value="json" className="space-y-2">
+                <Alert>
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-xs">
+                    Campos obrigatórios por item: <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>. Transferências são importadas como saídas (despesa) — para débito+crédito espelhado, use a tela de Transferências.
+                  </AlertDescription>
+                </Alert>
                 <Textarea
                   placeholder='[{"amount": 150.5, "description": "...", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
                   value={jsonText}
@@ -305,11 +328,18 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
                         />
                       </TableCell>
                       <TableCell>
-                        <Input
-                          value={t.description}
-                          onChange={(e) => updateTx(i, { description: e.target.value })}
-                          className="h-8"
-                        />
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={t.description}
+                            onChange={(e) => updateTx(i, { description: e.target.value })}
+                            className="h-8"
+                          />
+                          {t.type === 'transfer' && (
+                            <Badge variant="outline" className="text-xs whitespace-nowrap">
+                              Transfer → despesa
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Select

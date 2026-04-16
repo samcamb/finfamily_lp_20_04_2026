@@ -1,5 +1,5 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,13 +46,25 @@ interface ParsedTx {
   is_paid: boolean;
 }
 
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
     const authHeader = req.headers.get("Authorization");
+    console.log("import-statement called", {
+      hasAuth: !!authHeader,
+      method: req.method,
+    });
+
     if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+      return jsonResponse({ error: "Não autenticado. Faça login novamente." }, 200);
     }
 
     const supabase = createClient(
@@ -62,38 +74,46 @@ serve(async (req) => {
     );
 
     const token = authHeader.replace("Bearer ", "");
-    const { data: claims, error: claimsErr } = await supabase.auth.getClaims(token);
-    if (claimsErr || !claims?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+    if (userErr || !userData?.user) {
+      console.error("auth.getUser failed:", userErr?.message);
+      return jsonResponse({ error: "Sessão inválida. Faça login novamente." }, 200);
+    }
+    console.log("auth ok user:", userData.user.id);
+
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return jsonResponse({ error: "Body inválido (JSON esperado)." }, 200);
     }
 
-    const body = await req.json();
-    const { rawText, fileBase64, fileMime, preParsedJson, accountName } = body;
+    const { rawText, fileBase64, fileMime, preParsedJson, accountName } = body || {};
+    console.log("body keys:", Object.keys(body || {}), {
+      hasRaw: !!rawText,
+      hasFile: !!fileBase64,
+      hasJson: Array.isArray(preParsedJson),
+      preParsedLen: Array.isArray(preParsedJson) ? preParsedJson.length : 0,
+    });
 
     // Caso 1: JSON já parseado pelo agente externo
     if (preParsedJson && Array.isArray(preParsedJson)) {
-      const txs = normalizeExternalJson(preParsedJson);
-      return new Response(JSON.stringify({ transactions: txs, parsed_count: txs.length }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      const { txs, errors } = normalizeExternalJson(preParsedJson);
+      if (errors.length > 0 && txs.length === 0) {
+        return jsonResponse({ error: `Nenhuma transação válida. Problemas: ${errors.slice(0, 3).join("; ")}` }, 200);
+      }
+      return jsonResponse({ transactions: txs, parsed_count: txs.length, validation_warnings: errors });
     }
 
     if (!rawText && !fileBase64) {
-      return new Response(JSON.stringify({ error: "Forneça rawText, fileBase64 ou preParsedJson" }), {
-        status: 400,
-        headers: corsHeaders,
-      });
+      return jsonResponse({ error: "Forneça rawText, fileBase64 ou preParsedJson" }, 200);
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY não configurado" }), {
-        status: 500,
-        headers: corsHeaders,
-      });
+      return jsonResponse({ error: "LOVABLE_API_KEY não configurado" }, 200);
     }
 
-    // Monta o conteúdo do usuário (texto ou imagem/pdf base64)
     const userContent: any[] = [];
     const accountHint = accountName ? `Conta de destino: "${accountName}".\n\n` : "";
 
@@ -178,69 +198,63 @@ serve(async (req) => {
     });
 
     if (aiResponse.status === 429) {
-      return new Response(JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em alguns instantes." }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Limite de requisições excedido. Tente novamente em alguns instantes." }, 200);
     }
     if (aiResponse.status === 402) {
-      return new Response(JSON.stringify({ error: "Créditos da IA esgotados. Adicione créditos em Settings → Workspace → Usage." }), {
-        status: 402,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Créditos da IA esgotados. Adicione créditos em Settings → Workspace → Usage." }, 200);
     }
     if (!aiResponse.ok) {
       const errText = await aiResponse.text();
       console.error("AI gateway error:", aiResponse.status, errText);
-      return new Response(JSON.stringify({ error: "Falha na análise pela IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Falha na análise pela IA" }, 200);
     }
 
     const aiData = await aiResponse.json();
     const toolCall = aiData?.choices?.[0]?.message?.tool_calls?.[0];
     if (!toolCall?.function?.arguments) {
-      return new Response(JSON.stringify({ error: "IA não retornou estrutura esperada" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "IA não retornou estrutura esperada" }, 200);
     }
 
     const parsed = JSON.parse(toolCall.function.arguments);
-    const txs: ParsedTx[] = (parsed.transactions || []).map((t: any) => ({
-      amount: Number(t.amount) || 0,
-      description: String(t.description || ""),
-      categoryName: String(t.categoryName || "Outras despesas"),
-      type: t.type === "income" ? "income" : t.type === "transfer" ? "transfer" : "expense",
-      date: String(t.date),
-      installment_total: t.installment_total ? Number(t.installment_total) : null,
-      is_paid: typeof t.is_paid === "boolean" ? t.is_paid : true,
-    }));
+    const { txs } = normalizeExternalJson(parsed.transactions || []);
 
-    return new Response(JSON.stringify({ transactions: txs, parsed_count: txs.length }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({ transactions: txs, parsed_count: txs.length });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Erro desconhecido";
-    console.error("import-statement error:", msg);
-    return new Response(JSON.stringify({ error: msg }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("import-statement error:", msg, e);
+    return jsonResponse({ error: msg }, 200);
   }
 });
 
-function normalizeExternalJson(arr: any[]): ParsedTx[] {
-  return arr
-    .filter((x) => x && typeof x === "object")
-    .map((t: any) => ({
-      amount: Math.abs(Number(t.amount) || 0),
-      description: String(t.description || ""),
-      categoryName: String(t.categoryName || "Outras despesas"),
-      type: t.type === "income" ? "income" : t.type === "transfer" ? "transfer" : "expense",
-      date: String(t.date || new Date().toISOString().slice(0, 10)),
+function normalizeExternalJson(arr: any[]): { txs: ParsedTx[]; errors: string[] } {
+  const txs: ParsedTx[] = [];
+  const errors: string[] = [];
+  arr.forEach((t: any, idx: number) => {
+    if (!t || typeof t !== "object") {
+      errors.push(`Linha ${idx + 1}: item inválido`);
+      return;
+    }
+    const amount = Math.abs(Number(t.amount));
+    if (!isFinite(amount) || amount <= 0) {
+      errors.push(`Linha ${idx + 1}: valor inválido`);
+      return;
+    }
+    const date = String(t.date || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      errors.push(`Linha ${idx + 1}: data inválida "${t.date}"`);
+      return;
+    }
+    const type: "income" | "expense" | "transfer" =
+      t.type === "income" ? "income" : t.type === "transfer" ? "transfer" : "expense";
+    txs.push({
+      amount,
+      description: String(t.description || "").trim() || "(sem descrição)",
+      categoryName: String(t.categoryName || "Outras despesas").trim(),
+      type,
+      date,
       installment_total: t.installment_total ? Number(t.installment_total) : null,
       is_paid: typeof t.is_paid === "boolean" ? t.is_paid : true,
-    }));
+    });
+  });
+  return { txs, errors };
 }
