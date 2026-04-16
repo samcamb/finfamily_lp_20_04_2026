@@ -60,27 +60,33 @@ export type Database = {
       }
       categories: {
         Row: {
+          budget_group: string | null
           created_at: string
           household_id: string
           icon: string | null
           id: string
           name: string
+          parent_category_id: string | null
           type: Database["public"]["Enums"]["category_type"]
         }
         Insert: {
+          budget_group?: string | null
           created_at?: string
           household_id: string
           icon?: string | null
           id?: string
           name: string
+          parent_category_id?: string | null
           type: Database["public"]["Enums"]["category_type"]
         }
         Update: {
+          budget_group?: string | null
           created_at?: string
           household_id?: string
           icon?: string | null
           id?: string
           name?: string
+          parent_category_id?: string | null
           type?: Database["public"]["Enums"]["category_type"]
         }
         Relationships: [
@@ -89,6 +95,13 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_parent_category_id_fkey"
+            columns: ["parent_category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
             referencedColumns: ["id"]
           },
         ]
