@@ -42,7 +42,7 @@ export default function InvoiceDetail() {
   const card = cards.find(c => c.id === cardId);
   const invoice = invoices.find(inv => inv.cardId === cardId);
 
-  const monthLabel = format(
+  const monthLabel = invoice?.period.label || format(
     new Date(new Date().setMonth(new Date().getMonth() + monthOffset)),
     'MMMM yyyy',
     { locale: ptBR }
