@@ -32,7 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, FileText, Image as ImageIcon, Code2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Loader2, FileText, Image as ImageIcon, Code2, AlertTriangle } from 'lucide-react';
 
 type AccountType = 'bank' | 'card' | 'wallet';
 
