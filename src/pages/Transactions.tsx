@@ -51,9 +51,50 @@ export default function Transactions() {
   const { accounts, cards, wallets } = useAllPaymentMethods();
   const queryClient = useQueryClient();
 
+  // Consolidate credit card transactions per (cardId + invoice_date) into a single virtual entry
+  const consolidatedTransactions = useMemo(() => {
+    const nonCard: Transaction[] = [];
+    const cardGroups = new Map<string, Transaction[]>();
+
+    transactions.forEach((t) => {
+      if (t.payment_method_type === 'credit_card' && t.payment_method_id) {
+        const key = `${t.payment_method_id}__${t.invoice_date}`;
+        if (!cardGroups.has(key)) cardGroups.set(key, []);
+        cardGroups.get(key)!.push(t);
+      } else {
+        nonCard.push(t);
+      }
+    });
+
+    const consolidated: Transaction[] = [];
+    cardGroups.forEach((items, key) => {
+      const first = items[0];
+      const cardName = cards.find((c) => c.id === first.payment_method_id)?.name || 'Cartão';
+      const total = items.reduce((sum, i) => sum + Number(i.amount), 0);
+      const monthLabel = format(new Date(first.invoice_date + 'T00:00:00'), 'MM/yyyy');
+      consolidated.push({
+        ...first,
+        id: `invoice-${key}`,
+        amount: total,
+        description: `Fatura ${cardName} - ${monthLabel}`,
+        date: first.invoice_date,
+        is_paid: items.every((i) => i.is_paid),
+        category: { id: '', name: 'Fatura Cartão', icon: 'credit-card', type: 'expense' },
+        installment_number: null,
+        installment_total: null,
+        // @ts-expect-error virtual flag for UI
+        isInvoiceConsolidated: true,
+        invoiceCardId: first.payment_method_id,
+        invoiceItemsCount: items.length,
+      });
+    });
+
+    return [...nonCard, ...consolidated];
+  }, [transactions, cards]);
+
   // Filter and sort
   const filteredTransactions = useMemo(() => {
-    let result = [...transactions];
+    let result = [...consolidatedTransactions];
 
     // Filter by payment method
     if (paymentMethodId) {
@@ -84,7 +125,7 @@ export default function Transactions() {
     });
 
     return result;
-  }, [transactions, paymentMethodId, searchQuery, sortField, sortDirection]);
+  }, [consolidatedTransactions, paymentMethodId, searchQuery, sortField, sortDirection]);
 
   const handleEdit = (transaction: Transaction) => {
     setEditingTransaction(transaction);

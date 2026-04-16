@@ -19,7 +19,9 @@ export function MonthlyEvolutionChart({ transactions }: MonthlyEvolutionChartPro
 
   const data = months.map(({ month, label }) => {
     const monthTransactions = transactions.filter(t => {
-      const transactionMonth = format(parseISO(t.date), 'yyyy-MM');
+      // Use invoice_date so credit card spend lands in the actual cash-out month
+      const refDate = (t as any).invoice_date || t.date;
+      const transactionMonth = format(parseISO(refDate), 'yyyy-MM');
       return transactionMonth === month;
     });
 

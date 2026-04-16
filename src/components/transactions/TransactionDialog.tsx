@@ -129,7 +129,9 @@ export function TransactionDialog({
       category_id: data.category_id || undefined,
       payment_method_id: data.payment_method_id || undefined,
       payment_method_type: paymentMethodType,
-      is_paid: data.is_paid,
+      // Credit card transactions are always considered "paid" individually;
+      // cash-out is tracked via the consolidated invoice flow.
+      is_paid: paymentMethodType === 'credit_card' ? true : data.is_paid,
       receipt_url: data.receipt_url || undefined,
       installment_total: data.repeat_type === "installment" ? data.installment_total : undefined,
     });
@@ -429,30 +431,37 @@ export function TransactionDialog({
             />
           )}
 
-          {/* Status toggle with thumbs */}
-          <FormField
-            control={form.control}
-            name="is_paid"
-            render={({ field }) => (
-              <div className="flex items-center justify-between rounded-lg border p-3">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base">Status</FormLabel>
-                  <p className="text-sm text-muted-foreground">{field.value ? "Pago" : "Pendente"}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => field.onChange(!field.value)}
-                  className="p-2 rounded-lg hover:bg-muted transition-colors"
-                >
-                  {field.value ? (
-                    <ThumbsUp className="h-6 w-6 text-success" />
-                  ) : (
-                    <ThumbsDown className="h-6 w-6 text-muted-foreground" />
-                  )}
-                </button>
-              </div>
-            )}
-          />
+          {/* Status toggle with thumbs - hidden for credit card transactions */}
+          {(() => {
+            const selectedPmId = form.watch("payment_method_id");
+            const isCard = !!selectedPmId && cards.some((c) => c.id === selectedPmId);
+            if (isCard) return null;
+            return (
+              <FormField
+                control={form.control}
+                name="is_paid"
+                render={({ field }) => (
+                  <div className="flex items-center justify-between rounded-lg border p-3">
+                    <div className="space-y-0.5">
+                      <FormLabel className="text-base">Status</FormLabel>
+                      <p className="text-sm text-muted-foreground">{field.value ? "Pago" : "Pendente"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => field.onChange(!field.value)}
+                      className="p-2 rounded-lg hover:bg-muted transition-colors"
+                    >
+                      {field.value ? (
+                        <ThumbsUp className="h-6 w-6 text-success" />
+                      ) : (
+                        <ThumbsDown className="h-6 w-6 text-muted-foreground" />
+                      )}
+                    </button>
+                  </div>
+                )}
+              />
+            );
+          })()}
 
           {/* Receipt URL */}
           <FormField
