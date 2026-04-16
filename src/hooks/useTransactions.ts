@@ -19,6 +19,7 @@ export interface Transaction {
   amount: number;
   description: string | null;
   date: string;
+  invoice_date: string;
   category_id: string | null;
   household_id: string;
   created_by_profile_id: string | null;
@@ -122,12 +123,12 @@ export function useTransactions(filters: TransactionFilters) {
         `)
         .eq('household_id', profile.household_id);
 
-      // Apply date filters only if not 'all'
+      // Apply date filters by invoice_date (cash-flow impact date)
       if (dateRange) {
-        query = query.gte('date', dateRange.start).lte('date', dateRange.end);
+        query = query.gte('invoice_date', dateRange.start).lte('invoice_date', dateRange.end);
       }
 
-      query = query.order('date', { ascending: false }).order('created_at', { ascending: false });
+      query = query.order('invoice_date', { ascending: false }).order('created_at', { ascending: false });
 
       if (filters.memberId) {
         query = query.eq('created_by_profile_id', filters.memberId);
@@ -194,7 +195,9 @@ export function useTransactions(filters: TransactionFilters) {
             installment_total,
             installment_group_id: installmentGroupId,
             date: installmentDate.toISOString().split('T')[0],
-            is_paid: i === 0 ? (transaction.is_paid ?? (transaction.payment_method_type === 'credit_card' ? false : true)) : false,
+            is_paid: transaction.payment_method_type === 'credit_card'
+              ? true
+              : (i === 0 ? (transaction.is_paid ?? true) : false),
           });
         }
 
@@ -213,7 +216,9 @@ export function useTransactions(filters: TransactionFilters) {
           ...baseTransaction,
           household_id: profile.household_id,
           created_by_profile_id: profile.id,
-          is_paid: transaction.is_paid ?? (transaction.payment_method_type === 'credit_card' ? false : true),
+          is_paid: transaction.payment_method_type === 'credit_card'
+            ? true
+            : (transaction.is_paid ?? true),
         })
         .select()
         .single();
