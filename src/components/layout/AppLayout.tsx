@@ -67,6 +67,11 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
               </div>
             </div>
           )}
+          {trialDaysLeft > 0 && (
+            <div className="bg-accent/50 border-b border-border px-4 py-2 text-center text-sm text-muted-foreground">
+              Teste gratuito: <span className="font-semibold text-foreground">{trialDaysLeft} {trialDaysLeft === 1 ? 'dia restante' : 'dias restantes'}</span>
+            </div>
+          )}
           <TelegramAlert />
           <header className="flex h-14 items-center gap-4 border-b border-border px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />
