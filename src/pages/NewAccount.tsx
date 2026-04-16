@@ -88,7 +88,7 @@ export default function NewAccount() {
         .from('user_roles')
         .upsert(
           { user_id: userId, role: 'parent' as const },
-          { onConflict: 'user_id,role' }
+          { onConflict: 'user_id' }
         );
 
       await new Promise(resolve => setTimeout(resolve, 300));

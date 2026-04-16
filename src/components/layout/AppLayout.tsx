@@ -35,8 +35,13 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
     return <Navigate to="/onboarding" replace />;
   }
 
-  const trialExpired = household?.plan_tier === 'free' && 
-    differenceInDays(new Date(), new Date(household.created_at)) > 7;
+  const daysSinceCreation = household?.plan_tier === 'free' 
+    ? differenceInDays(new Date(), new Date(household.created_at)) 
+    : 0;
+  const trialExpired = household?.plan_tier === 'free' && daysSinceCreation > 7;
+  const trialDaysLeft = household?.plan_tier === 'free' && !trialExpired 
+    ? Math.max(0, 7 - daysSinceCreation) 
+    : 0;
 
   return (
     <SidebarProvider>
@@ -60,6 +65,11 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
                   Falar com Suporte
                 </a>
               </div>
+            </div>
+          )}
+          {trialDaysLeft > 0 && (
+            <div className="bg-accent/50 border-b border-border px-4 py-2 text-center text-sm text-muted-foreground">
+              Teste gratuito: <span className="font-semibold text-foreground">{trialDaysLeft} {trialDaysLeft === 1 ? 'dia restante' : 'dias restantes'}</span>
             </div>
           )}
           <TelegramAlert />
