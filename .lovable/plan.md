@@ -1,53 +1,122 @@
 
+## Diagnóstico
 
-# Plano: Corrigir erro de importação JSON + endurecer validação
+O problema não parece estar no JSON. Seus dois formatos estão compatíveis com o importador atual.
 
-## Causa do erro (investigada)
+O sinal mais forte é este:
+- a função `import-statement` já foi alterada para usar `getUser`
+- porém os logs mostram só `booted/shutdown`
+- e **não aparece** o log inicial `import-statement called`
 
-1. **Auth falhando silenciosamente na edge function.** A função usa `supabase.auth.getClaims(token)` (API instável via esm.sh sem versão fixa) + `verify_jwt = true` no config. Logs mostram `shutdown`/`booted` mas **nenhum log do request** → o gateway está rejeitando ou a validação interna explode antes de logar. Resultado no cliente: "Edge Function returned a non-2xx status code".
+Isso indica que a requisição está falhando **antes de entrar no handler**, muito provavelmente na verificação automática de JWT do gateway.
 
-2. **Não é problema do JSON do agente.** O JSON está bem formado e bate com o schema do `normalizeExternalJson`.
+Hoje está assim:
+- `supabase/config.toml` → `[functions.import-statement] verify_jwt = true`
+- `import-statement/index.ts` já valida o token manualmente com `Authorization` + `getUser`
 
-## Correções
+Ou seja: há dupla validação, e a primeira está barrando a chamada antes do código rodar.
 
-### 1. Edge function `import-statement` — simplificar auth
-- Trocar `getClaims` por `supabase.auth.getUser(token)` (API estável e suficiente).
-- Manter `verify_jwt = true` no config (Supabase já valida JWT antes do handler) **ou** mudar para `false` e validar manualmente — vou padronizar com `verify_jwt = true` + `getUser` como fallback.
-- Adicionar **logs detalhados** no início (`console.log("import-statement called", { hasAuth, bodyKeys })`) pra próximas depurações.
-- Pinar versão do supabase-js: `https://esm.sh/@supabase/supabase-js@2.45.0`.
-- Retornar erros em formato `{ error: string }` com status 200 quando vier de validação (evita o "non-2xx" genérico no cliente que esconde a mensagem real).
+## Plano de correção mínima e segura
 
-### 2. `ImportStatementDialog.tsx` — validação + tratamento de transfer
-- Antes de chamar a função, validar localmente cada item do JSON: campos obrigatórios (`amount`, `description`, `date`, `type`), tipos válidos. Mostrar erro amigável listando linhas problemáticas.
-- **Transferências (`type: "transfer"`)**: hoje viram um `expense` com `is_transfer=true` no insert, mas não criam o débito + crédito espelhado nem o registro em `transfers`. Solução pragmática para essa importação em massa: **converter `transfer` para `expense`** com aviso visual (badge "Transfer → tratada como despesa") e deixar o usuário desmarcar se quiser. Adicionar um helper na UI explicando: "Transferências precisam ser registradas pela tela Transferências; aqui foram convertidas em saídas pra refletir o débito da conta".
-- Mostrar mensagem de erro do edge function (`data.error`) com mais clareza no toast.
+### 1) Corrigir só o fluxo da importação
+Alterar apenas a função `import-statement`, sem mexer nas outras funções nem nas regras já existentes do sistema.
 
-### 3. Recomendações para o agente externo (resposta direta ao usuário)
-O JSON dele já está ótimo. Pequenos ajustes que evitam erros:
+**Mudanças:**
+- trocar `verify_jwt = true` para `verify_jwt = false` na função `import-statement`
+- manter a validação manual dentro do próprio `index.ts`
+- continuar exigindo `Authorization: Bearer ...`
+- se não houver sessão válida, retornar erro amigável em JSON
 
-| Campo | Recomendação |
-|---|---|
-| `amount` | Sempre número positivo (já faz) — mas garantir que **nunca venha string** (`"200.00"` quebraria). |
-| `date` | Sempre `YYYY-MM-DD` válido. Nunca `null` nem `""`. |
-| `type` | Limitar a `"income" \| "expense" \| "transfer"`. Padrão `expense` se incerto. |
-| `categoryName` | **Apenas as 12 categorias** do prompt. Se a IA inventar ("Outros" em vez de "Outras despesas"), o sistema cria categoria nova — feio. Reforçar no prompt: "Use SOMENTE os nomes exatos da lista". |
-| `is_paid` | `true` para extrato bancário, `false` só para fatura de cartão em aberto. |
-| `installment_total` | `null` ou inteiro. Nunca string. |
-| `accountName` | Pode vir vazio — o sistema usa o cartão/conta selecionado na UI, então **na importação via dialog esse campo é ignorado**. Pode até remover. |
-| `toAccountName` | Não usado pelo importador (transfer vira expense). Pode remover. |
-| `action_intent` / `action` | Ignorados pelo importador. Pode remover pra reduzir payload. |
+Isso evita mexer no restante do sistema e elimina a falha “antes do handler”.
 
-**Resumo curto pro prompt do agente**: "Retorne SOMENTE os campos `amount` (number), `description` (string), `categoryName` (string da lista), `type` ('income'|'expense'|'transfer'), `date` ('YYYY-MM-DD'), `installment_total` (int|null), `is_paid` (boolean). Use exatamente os nomes das 12 categorias listadas."
+### 2) Garantir envio explícito do token no dialog
+No `ImportStatementDialog.tsx`:
+- usar também `session` do `useAuth()`
+- ao chamar `supabase.functions.invoke('import-statement')`, enviar o header `Authorization: Bearer ${session.access_token}` explicitamente
+- se não existir sessão, bloquear a análise e pedir novo login
 
-## Arquivos alterados
+Isso deixa o fluxo robusto sem alterar o funcionamento global do app.
 
-| Arquivo | Ação |
-|---|---|
-| `supabase/functions/import-statement/index.ts` | Trocar `getClaims`→`getUser`, pinar versão SDK, logs detalhados, retornar `error` com 200 em validações |
-| `src/components/settings/ImportStatementDialog.tsx` | Validação local pré-envio, conversão visível de `transfer`→`expense`, exibir mensagem de erro real |
+### 3) Preservar exatamente o comportamento já em produção
+Não vou alterar:
+- lançamentos normais
+- cartões / faturas / limite
+- transferências existentes fora do importador
+- regras de `invoice_date`
+- RLS / banco / triggers
+- `n8n-transaction-handler`
 
-## O que NÃO muda
-- Schema de `transactions`, RLS, triggers de `invoice_date`.
-- Lógica de cartão (`is_paid=false` para limite).
-- Fluxo da aba Texto/PDF (continua chamando IA).
+A correção fica isolada ao importador.
 
+## Sobre o JSON do agente externo
+
+Não precisa de mais campos obrigatórios para funcionar.
+
+O suficiente continua sendo:
+- `amount`
+- `description`
+- `categoryName`
+- `type`
+- `date`
+- `installment_total`
+- `is_paid`
+
+Campos como:
+- `action_intent`
+- `action`
+- `accountName`
+- `toAccountName`
+
+podem existir, mas **não são necessários** para esse importador.
+
+### Recomendação pro agente
+Para reduzir risco de erro, eu deixaria o agente sempre devolver só isso:
+
+```json
+[
+  {
+    "amount": 1662.05,
+    "description": "Multas e IPVA",
+    "categoryName": "Transporte",
+    "type": "expense",
+    "date": "2026-04-07",
+    "installment_total": null,
+    "is_paid": true
+  }
+]
+```
+
+### Regras importantes pro agente
+- `amount` sempre número, nunca string
+- `date` sempre `YYYY-MM-DD`
+- `type` somente `income`, `expense` ou `transfer`
+- `categoryName` exatamente com os nomes esperados
+- `installment_total` inteiro ou `null`
+- `is_paid` boolean
+
+## Arquivos a ajustar
+
+- `supabase/config.toml`
+  - desligar `verify_jwt` só para `import-statement`
+- `supabase/functions/import-statement/index.ts`
+  - manter auth manual
+  - devolver erro claro se token estiver ausente/expirado
+  - manter o restante da lógica intacto
+- `src/components/settings/ImportStatementDialog.tsx`
+  - enviar token explicitamente
+  - tratar sessão expirada antes do invoke
+
+## Resultado esperado após a correção
+
+Quando você colar esse mesmo JSON:
+- a função vai finalmente entrar no handler
+- a prévia deverá abrir normalmente
+- transferências continuarão aparecendo como “Transfer → despesa” no preview
+- a importação seguirá sem impactar o restante do sistema
+
+## Observação de segurança e estabilidade
+
+Vou tratar isso como **hotfix isolado**, com impacto mínimo:
+- sem refatorar o sistema inteiro
+- sem alterar comportamentos já funcionando
+- mexendo apenas no caminho da importação em massa
