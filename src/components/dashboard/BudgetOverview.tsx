@@ -30,7 +30,15 @@ export function BudgetOverview({ budgets, categories, transactions }: BudgetOver
     return acc;
   }, {} as Record<string, number>);
 
-  const items = budgets
+  // 2. O NOVO CÓDIGO (filtra quais barras vão aparecer)
+  const expenseBudgets = budgets.filter(budget => {
+    // Encontra a categoria deste orçamento
+    const categoryInfo = categories.find(c => c.id === budget.category_id);
+    // Retorna true (mantém na lista) apenas se a categoria for do tipo despesa
+    return categoryInfo?.type === 'expense';
+  });
+  
+  const items = expenseBudgets
     .map(budget => {
       const category = categories.find(c => c.id === budget.category_id);
       if (!category) return null;
