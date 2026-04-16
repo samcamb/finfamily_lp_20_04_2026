@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Plus, Building2, CreditCard, Wallet, Pencil, Trash2, MoreVertical } from 'lucide-react';
+import { Loader2, Plus, Building2, CreditCard, Wallet, Pencil, Trash2, MoreVertical, Upload } from 'lucide-react';
+import { ImportStatementDialog } from './ImportStatementDialog';
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -29,6 +30,7 @@ import type { BankAccount, CreditCard as CreditCardType, Wallet as WalletType } 
 
 type DialogType = 'bank' | 'card' | 'wallet' | null;
 type DeleteType = { type: 'bank' | 'card' | 'wallet'; id: string; name: string } | null;
+type ImportTarget = { type: 'bank' | 'card' | 'wallet'; id: string; name: string } | null;
 
 export function AccountsSettings() {
   const { profile } = useAuth();
@@ -42,6 +44,7 @@ export function AccountsSettings() {
   const [editingCard, setEditingCard] = useState<CreditCardType | null>(null);
   const [editingWallet, setEditingWallet] = useState<WalletType | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteType>(null);
+  const [importTarget, setImportTarget] = useState<ImportTarget>(null);
 
   const isLoading = accountsLoading || cardsLoading || walletsLoading || !profile;
 
