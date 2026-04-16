@@ -42,7 +42,7 @@ export default function InvoiceDetail() {
   const card = cards.find(c => c.id === cardId);
   const invoice = invoices.find(inv => inv.cardId === cardId);
 
-  const monthLabel = format(
+  const monthLabel = invoice?.period.label || format(
     new Date(new Date().setMonth(new Date().getMonth() + monthOffset)),
     'MMMM yyyy',
     { locale: ptBR }
@@ -190,7 +190,7 @@ export default function InvoiceDetail() {
                             </div>
                             <p className="text-xs text-muted-foreground">
                               {t.category?.name && `${t.category.name} • `}
-                              {format(new Date(t.date), 'dd/MM')}
+                              {format(new Date(t.date + 'T00:00:00'), 'dd/MM')}
                             </p>
                           </div>
                         </div>

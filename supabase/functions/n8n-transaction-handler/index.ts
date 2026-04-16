@@ -332,6 +332,7 @@ async function handleCreateTransaction(supabase: any, body: any) {
     const groupId = crypto.randomUUID();
     const transactions = [];
     const baseDate = new Date(transactionDate);
+    const isCard = account.type === "credit_card";
 
     for (let i = 0; i < parsedInstallments; i++) {
       const iDate = new Date(baseDate);
@@ -349,11 +350,16 @@ async function handleCreateTransaction(supabase: any, body: any) {
         installment_number: i + 1,
         installment_total: parsedInstallments,
         installment_group_id: groupId,
-        is_paid: i === 0 ? is_paid !== false : false,
+        // Credit card installments are always "paid" individually;
+        // cash-out is tracked via the consolidated invoice.
+        is_paid: isCard ? true : (i === 0 ? is_paid !== false : false),
       });
     }
 
-    const { data: created, error } = await supabase.from("transactions").insert(transactions).select("id");
+    const { data: created, error } = await supabase
+      .from("transactions")
+      .insert(transactions)
+      .select("id, invoice_date");
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
 
     return new Response(
@@ -361,12 +367,14 @@ async function handleCreateTransaction(supabase: any, body: any) {
         success: true,
         transactionIds: created.map((t: any) => t.id),
         installments: parsedInstallments,
+        invoiceDates: isCard ? created.map((t: any) => t.invoice_date) : undefined,
       }),
       { status: 200, headers: corsHeaders },
     );
   }
 
   // --- CRIAÇÃO SIMPLES (ZERO LEITURA DE DUPLICIDADE) ---
+  const isCardSimple = account.type === "credit_card";
   const { data: transaction, error } = await supabase
     .from("transactions")
     .insert({
@@ -378,15 +386,23 @@ async function handleCreateTransaction(supabase: any, body: any) {
       created_by_profile_id: userId,
       payment_method_id: account.id,
       payment_method_type: account.type,
-      is_paid: is_paid !== false,
+      // Credit card transactions are always "paid" individually;
+      // cash-out is tracked via the consolidated invoice flow.
+      is_paid: isCardSimple ? true : (is_paid !== false),
     })
-    .select("id")
+    .select("id, invoice_date")
     .single();
 
   if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
 
   return new Response(
-    JSON.stringify({ success: true, transactionId: transaction.id, account: account.name, matched: false }),
+    JSON.stringify({
+      success: true,
+      transactionId: transaction.id,
+      account: account.name,
+      matched: false,
+      invoiceDate: isCardSimple ? transaction.invoice_date : undefined,
+    }),
     { status: 200, headers: corsHeaders },
   );
 }

@@ -12,7 +12,9 @@ import { Transaction } from "@/hooks/useTransactions";
 import { Category } from "@/hooks/useCategories";
 import { useAllPaymentMethods } from "@/hooks/usePaymentMethods";
 import { format } from "date-fns";
-import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown } from "lucide-react";
+import { ptBR } from "date-fns/locale";
+import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown, CalendarClock } from "lucide-react";
+import { calculateInvoiceDate } from "@/lib/invoice-utils";
 
 const transactionSchema = z.object({
   description: z.string().min(1, "Descrição é obrigatória").max(255),
@@ -210,6 +212,34 @@ export function TransactionDialog({
               )}
             />
           </div>
+
+          {/* Invoice preview when a credit card is selected */}
+          {(() => {
+            const selectedPmId = form.watch("payment_method_id");
+            const selectedDate = form.watch("date");
+            const selectedCard = cards.find((c) => c.id === selectedPmId);
+            if (!selectedCard || !selectedDate) return null;
+            const invoiceDateStr = calculateInvoiceDate(
+              "credit_card",
+              selectedCard.closing_day,
+              selectedCard.due_day,
+              selectedDate
+            );
+            const invoiceDate = new Date(invoiceDateStr + "T00:00:00");
+            const monthLabel = format(invoiceDate, "MMMM 'de' yyyy", { locale: ptBR });
+            const dueLabel = format(invoiceDate, "dd/MM/yyyy");
+            return (
+              <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                <CalendarClock className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+                <div className="flex-1">
+                  <p className="font-medium text-foreground">
+                    Entrará na fatura de <span className="capitalize">{monthLabel}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">Vencimento em {dueLabel}</p>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Payment Method + Category side by side */}
           <div className="grid grid-cols-2 gap-3">

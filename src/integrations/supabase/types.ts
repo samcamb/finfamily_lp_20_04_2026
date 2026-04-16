@@ -741,6 +741,10 @@ export type Database = {
       }
       is_child: { Args: { _user_id: string }; Returns: boolean }
       is_parent_or_admin: { Args: { _user_id: string }; Returns: boolean }
+      recalculate_card_invoices: {
+        Args: { _card_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "member" | "parent" | "child"
