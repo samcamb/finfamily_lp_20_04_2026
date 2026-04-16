@@ -30,7 +30,7 @@ export default function Onboarding() {
     try {
       await createHousehold.mutateAsync(familyName);
       await refreshProfile();
-      toast({ title: 'Família criada!', description: 'Você agora é o administrador.' });
+      toast({ title: 'Família criada!', description: 'Você agora é responsável pela família.' });
       navigate('/dashboard');
     } catch (error: any) {
       toast({ title: 'Erro', description: error.message, variant: 'destructive' });

@@ -43,7 +43,7 @@ export function AccountsSettings() {
   const [editingWallet, setEditingWallet] = useState<WalletType | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteType>(null);
 
-  const isLoading = accountsLoading || cardsLoading || walletsLoading;
+  const isLoading = accountsLoading || cardsLoading || walletsLoading || !profile;
 
   const handleDelete = async () => {
     if (!deleteConfirm) return;
@@ -72,6 +72,10 @@ export function AccountsSettings() {
         </CardContent>
       </Card>
     );
+  }
+
+  if (!profile.household_id) {
+    return null;
   }
 
   return (

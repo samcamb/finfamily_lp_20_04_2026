@@ -63,10 +63,12 @@ export function useBankAccounts() {
   });
 
   const createAccount = useMutation({
-    mutationFn: async (account: Omit<BankAccount, 'id' | 'created_at' | 'updated_at'>) => {
+    mutationFn: async (account: Omit<BankAccount, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
+      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+
       const { data, error } = await supabase
         .from('bank_accounts')
-        .insert(account)
+        .insert({ ...account, household_id: profile.household_id })
         .select()
         .single();
       
@@ -124,10 +126,12 @@ export function useCreditCards() {
   });
 
   const createCard = useMutation({
-    mutationFn: async (card: Omit<CreditCard, 'id' | 'created_at' | 'updated_at'>) => {
+    mutationFn: async (card: Omit<CreditCard, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
+      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+
       const { data, error } = await supabase
         .from('credit_cards')
-        .insert(card)
+        .insert({ ...card, household_id: profile.household_id })
         .select()
         .single();
       
@@ -185,10 +189,12 @@ export function useWallets() {
   });
 
   const createWallet = useMutation({
-    mutationFn: async (wallet: Omit<Wallet, 'id' | 'created_at' | 'updated_at'>) => {
+    mutationFn: async (wallet: Omit<Wallet, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
+      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+
       const { data, error } = await supabase
         .from('wallets')
-        .insert(wallet)
+        .insert({ ...wallet, household_id: profile.household_id })
         .select()
         .single();
       

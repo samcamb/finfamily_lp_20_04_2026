@@ -18,7 +18,7 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
   const { user, isLoading, profile } = useAuth();
   const { household } = useHousehold();
 
-  if (isLoading) {
+  if (isLoading || (user && profile === null)) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
