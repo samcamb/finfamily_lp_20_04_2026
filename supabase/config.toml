@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.n8n-transaction-handler]
 verify_jwt = false
+
+[functions.import-statement]
+verify_jwt = true

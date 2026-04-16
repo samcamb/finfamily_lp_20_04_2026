@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Plus, Building2, CreditCard, Wallet, Pencil, Trash2, MoreVertical } from 'lucide-react';
+import { Loader2, Plus, Building2, CreditCard, Wallet, Pencil, Trash2, MoreVertical, Upload } from 'lucide-react';
+import { ImportStatementDialog } from './ImportStatementDialog';
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -29,6 +30,7 @@ import type { BankAccount, CreditCard as CreditCardType, Wallet as WalletType } 
 
 type DialogType = 'bank' | 'card' | 'wallet' | null;
 type DeleteType = { type: 'bank' | 'card' | 'wallet'; id: string; name: string } | null;
+type ImportTarget = { type: 'bank' | 'card' | 'wallet'; id: string; name: string } | null;
 
 export function AccountsSettings() {
   const { profile } = useAuth();
@@ -42,6 +44,7 @@ export function AccountsSettings() {
   const [editingCard, setEditingCard] = useState<CreditCardType | null>(null);
   const [editingWallet, setEditingWallet] = useState<WalletType | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteType>(null);
+  const [importTarget, setImportTarget] = useState<ImportTarget>(null);
 
   const isLoading = accountsLoading || cardsLoading || walletsLoading || !profile;
 
@@ -121,6 +124,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'bank', id: account.id, name: account.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar extrato
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingBank(account); setDialogType('bank'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
@@ -184,6 +190,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'card', id: card.id, name: card.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar fatura
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingCard(card); setDialogType('card'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
@@ -241,6 +250,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'wallet', id: wallet.id, name: wallet.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar lançamentos
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingWallet(wallet); setDialogType('wallet'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
@@ -279,6 +291,17 @@ export function AccountsSettings() {
         wallet={editingWallet}
         householdId={profile?.household_id || ''}
       />
+
+      {/* Import Statement Dialog */}
+      {importTarget && (
+        <ImportStatementDialog
+          open={!!importTarget}
+          onOpenChange={(open) => !open && setImportTarget(null)}
+          accountType={importTarget.type}
+          accountId={importTarget.id}
+          accountName={importTarget.name}
+        />
+      )}
 
       {/* Delete Confirmation */}
       <AlertDialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
