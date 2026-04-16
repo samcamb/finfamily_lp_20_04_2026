@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
-import { Target, Plus, User } from 'lucide-react';
+import { Target, Plus, User, Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { useHousehold } from '@/hooks/useHousehold';
 import { Button } from '@/components/ui/button';
 import { KPICard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/EmptyState';
@@ -38,8 +40,35 @@ const roleLabels: Record<string, string> = {
 };
 
 export default function Goals() {
+  const { household } = useHousehold();
+  const planKey = (household?.plan_tier || 'free') as string;
+  const hasGoals = planKey === 'direct' || planKey === 'private' || planKey === 'master';
+
   const { goals, isLoading, createGoal, updateGoal, addFunds, deleteGoal } = useFinancialGoals();
   const { members } = useMembers();
+
+  if (household && !hasGoals) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <Card className="max-w-md w-full">
+            <CardContent className="p-8 text-center space-y-4">
+              <div className="mx-auto h-16 w-16 rounded-full bg-emerald-500/10 flex items-center justify-center">
+                <Lock className="h-8 w-8 text-emerald-500" />
+              </div>
+              <h1 className="text-2xl font-bold">Metas — recurso Direct</h1>
+              <p className="text-muted-foreground">
+                As Metas Financeiras estão disponíveis a partir do plano <strong>Direct</strong>. Faça upgrade para começar a planejar seus sonhos.
+              </p>
+              <Link to="/settings">
+                <Button>Ver planos</Button>
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
   
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
   const [addFundsDialogOpen, setAddFundsDialogOpen] = useState(false);

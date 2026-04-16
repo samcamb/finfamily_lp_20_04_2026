@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 export interface Household {
   id: string;
   name: string;
-  plan_tier: 'free' | 'pro' | 'master';
+  plan_tier: 'free' | 'essential' | 'direct' | 'private' | 'pro' | 'master';
   monthly_salary: number;
   created_at: string;
   updated_at: string;

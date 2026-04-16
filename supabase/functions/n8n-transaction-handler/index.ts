@@ -350,9 +350,9 @@ async function handleCreateTransaction(supabase: any, body: any) {
         installment_number: i + 1,
         installment_total: parsedInstallments,
         installment_group_id: groupId,
-        // Credit card installments are always "paid" individually;
-        // cash-out is tracked via the consolidated invoice.
-        is_paid: isCard ? true : (i === 0 ? is_paid !== false : false),
+        // Credit card installments stay unpaid until the consolidated invoice is paid
+        // (so the available card limit reflects current debt).
+        is_paid: isCard ? false : (i === 0 ? is_paid !== false : false),
       });
     }
 
@@ -386,9 +386,8 @@ async function handleCreateTransaction(supabase: any, body: any) {
       created_by_profile_id: userId,
       payment_method_id: account.id,
       payment_method_type: account.type,
-      // Credit card transactions are always "paid" individually;
-      // cash-out is tracked via the consolidated invoice flow.
-      is_paid: isCardSimple ? true : (is_paid !== false),
+      // Credit card purchases stay unpaid until the consolidated invoice is paid.
+      is_paid: isCardSimple ? false : (is_paid !== false),
     })
     .select("id, invoice_date")
     .single();

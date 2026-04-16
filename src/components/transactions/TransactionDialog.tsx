@@ -131,9 +131,9 @@ export function TransactionDialog({
       category_id: data.category_id || undefined,
       payment_method_id: data.payment_method_id || undefined,
       payment_method_type: paymentMethodType,
-      // Credit card transactions are always considered "paid" individually;
-      // cash-out is tracked via the consolidated invoice flow.
-      is_paid: paymentMethodType === 'credit_card' ? true : data.is_paid,
+      // Credit card purchases stay unpaid until the consolidated invoice is paid;
+      // this is what restores the card's available limit on payment.
+      is_paid: paymentMethodType === 'credit_card' ? false : data.is_paid,
       receipt_url: data.receipt_url || undefined,
       installment_total: data.repeat_type === "installment" ? data.installment_total : undefined,
     });
