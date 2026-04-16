@@ -89,19 +89,8 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
 
       if (insertError) throw insertError;
 
-      // 2. Mark all transactions in this invoice period as paid
-      if (invoice.periodStart && invoice.periodEnd) {
-        const { error: updateError } = await supabase
-          .from('transactions')
-          .update({ is_paid: true })
-          .eq('household_id', profile.household_id)
-          .eq('payment_method_id', invoice.cardId)
-          .eq('payment_method_type', 'credit_card')
-          .gte('date', invoice.periodStart)
-          .lte('date', invoice.periodEnd);
-
-        if (updateError) throw updateError;
-      }
+      // Note: individual credit card transactions remain `is_paid = true` by default;
+      // settlement is now represented by the cash-out expense above on the source account.
 
       // 3. Invalidate all relevant queries
       queryClient.invalidateQueries({ queryKey: ['transactions'] });

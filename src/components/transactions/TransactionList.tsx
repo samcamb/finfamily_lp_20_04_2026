@@ -116,58 +116,72 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
               </TableRow>
             </TableHeader>
             <TableBody>
-              {transactions.map((transaction) => (
+              {transactions.map((transaction) => {
+                const isInvoice = (transaction as any).isInvoiceConsolidated === true;
+                const isCard = transaction.payment_method_type === 'credit_card';
+                const hideThumbs = isInvoice || isCard;
+                const hideActions = isInvoice;
+                return (
                 <TableRow
                   key={transaction.id}
                   className={cn(
-                    !transaction.is_paid ? 'bg-warning/5' : '',
-                    'cursor-pointer hover:bg-muted/50 transition-colors'
+                    !transaction.is_paid && !hideThumbs ? 'bg-warning/5' : '',
+                    !hideActions && 'cursor-pointer hover:bg-muted/50 transition-colors'
                   )}
-                  onClick={() => onEdit(transaction)}
+                  onClick={() => !hideActions && onEdit(transaction)}
                 >
-                  {/* Status column - thumbs */}
+                  {/* Status column - thumbs (hidden for credit cards & invoice rows) */}
                   <TableCell onClick={(e) => e.stopPropagation()}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          onClick={() => onTogglePaid?.(transaction.id, transaction.is_paid)}
-                          className="p-1 rounded hover:bg-muted transition-colors"
-                        >
-                          {transaction.is_paid ? (
-                            <ThumbsUp className="h-4 w-4 text-success" />
-                          ) : (
-                            <ThumbsDown className="h-4 w-4 text-muted-foreground" />
-                          )}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{transaction.is_paid ? 'Pago' : 'Pendente'}</TooltipContent>
-                    </Tooltip>
+                    {!hideThumbs ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => onTogglePaid?.(transaction.id, transaction.is_paid)}
+                            className="p-1 rounded hover:bg-muted transition-colors"
+                          >
+                            {transaction.is_paid ? (
+                              <ThumbsUp className="h-4 w-4 text-success" />
+                            ) : (
+                              <ThumbsDown className="h-4 w-4 text-muted-foreground" />
+                            )}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{transaction.is_paid ? 'Pago' : 'Pendente'}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <CreditCard className="h-4 w-4 text-muted-foreground" />
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           <p className="font-medium">{transaction.description || 'Sem descrição'}</p>
-                          {transaction.profile?.first_name && (
+                          {isInvoice && (
+                            <Badge variant="secondary" className="text-[10px] font-normal px-1.5 py-0">
+                              Fatura
+                            </Badge>
+                          )}
+                          {!isInvoice && transaction.profile?.first_name && (
                             <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0">
                               {transaction.profile.first_name}
                             </Badge>
                           )}
                           {/* Recurring icon */}
-                          {(transaction as any).recurring_transaction_id && (
+                          {!isInvoice && (transaction as any).recurring_transaction_id && (
                             <Tooltip>
                               <TooltipTrigger><RefreshCw className="h-3.5 w-3.5 text-primary" /></TooltipTrigger>
                               <TooltipContent>Conta Fixa</TooltipContent>
                             </Tooltip>
                           )}
                           {/* Installment badge */}
-                          {transaction.installment_total && transaction.installment_total > 1 && (
+                          {!isInvoice && transaction.installment_total && transaction.installment_total > 1 && (
                             <Badge variant="outline" className="text-xs font-normal">
                               {transaction.installment_number}/{transaction.installment_total}
                             </Badge>
                           )}
                           {/* Receipt link */}
-                          {transaction.receipt_url && (
+                          {!isInvoice && transaction.receipt_url && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <a
@@ -191,7 +205,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                     </div>
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
-                    {transaction.category ? (
+                    {transaction.category && !isInvoice ? (
                       <Badge variant={transaction.category.type === 'income' ? 'default' : 'secondary'} className="gap-1">
                         {renderCategoryIcon(transaction.category.icon, 'h-3 w-3')}
                         {transaction.category.name}
@@ -222,29 +236,32 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                     </span>
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => onEdit(transaction)}>
-                          <Pencil className="h-4 w-4 mr-2" />
-                          Editar
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setDeleteId(transaction.id)}
-                          className="text-destructive focus:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Excluir
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {!hideActions && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => onEdit(transaction)}>
+                            <Pencil className="h-4 w-4 mr-2" />
+                            Editar
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => setDeleteId(transaction.id)}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Excluir
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>
