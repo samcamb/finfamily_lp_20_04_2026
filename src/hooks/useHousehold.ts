@@ -69,7 +69,7 @@ export function useHousehold() {
         .from('user_roles')
         .upsert(
           { user_id: profile?.id!, role: 'parent' as const },
-          { onConflict: 'user_id,role' }
+          { onConflict: 'user_id' }
         );
 
       // Small delay to ensure profile update is visible to RLS
