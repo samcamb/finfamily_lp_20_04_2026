@@ -154,7 +154,9 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         toast({ title: `${txs.length} transações detectadas`, description: 'Revise antes de importar.' });
       }
     } catch (e: any) {
-      toast({ title: 'Erro na análise', description: e.message, variant: 'destructive' });
+      const msg = e?.message || (typeof e === 'string' ? e : 'Erro desconhecido');
+      console.error('Analyze error:', e);
+      toast({ title: 'Erro na análise', description: msg, variant: 'destructive' });
     } finally {
       setAnalyzing(false);
     }
