@@ -544,6 +544,7 @@ export type Database = {
           installment_group_id: string | null
           installment_number: number | null
           installment_total: number | null
+          invoice_date: string | null
           is_paid: boolean | null
           is_transfer: boolean | null
           linked_transfer_id: string | null
@@ -567,6 +568,7 @@ export type Database = {
           installment_group_id?: string | null
           installment_number?: number | null
           installment_total?: number | null
+          invoice_date?: string | null
           is_paid?: boolean | null
           is_transfer?: boolean | null
           linked_transfer_id?: string | null
@@ -590,6 +592,7 @@ export type Database = {
           installment_group_id?: string | null
           installment_number?: number | null
           installment_total?: number | null
+          invoice_date?: string | null
           is_paid?: boolean | null
           is_transfer?: boolean | null
           linked_transfer_id?: string | null
@@ -703,6 +706,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      calculate_invoice_date: {
+        Args: {
+          _date: string
+          _payment_method_id: string
+          _payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+        }
+        Returns: string
+      }
       can_transact_payment_method: {
         Args: {
           _payment_method_id: string
