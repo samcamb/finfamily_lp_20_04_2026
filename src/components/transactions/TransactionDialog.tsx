@@ -317,7 +317,30 @@ export function TransactionDialog({
                           <SelectItem value="header-expense" disabled className="font-semibold text-destructive">
                             Despesas
                           </SelectItem>
-                          {expenseCategories.map((cat) => (
+                          {nonVariaveisExpenses.map((cat) => (
+                            <SelectItem key={cat.id} value={cat.id}>
+                              <span className="flex items-center gap-2">
+                                {renderCategoryIcon(cat.icon, "h-3.5 w-3.5")}
+                                {cat.name}
+                              </span>
+                            </SelectItem>
+                          ))}
+                          {variaveisExpenses.length > 0 && (
+                            <>
+                              <SelectItem value="header-variaveis" disabled className="font-semibold text-muted-foreground pl-6">
+                                ── Variáveis
+                              </SelectItem>
+                              {variaveisExpenses.map((cat) => (
+                                <SelectItem key={cat.id} value={cat.id}>
+                                  <span className="flex items-center gap-2 pl-2">
+                                    {renderCategoryIcon(cat.icon, "h-3.5 w-3.5")}
+                                    {cat.name}
+                                  </span>
+                                </SelectItem>
+                              ))}
+                            </>
+                          )}
+                          {ungroupedExpenses.map((cat) => (
                             <SelectItem key={cat.id} value={cat.id}>
                               <span className="flex items-center gap-2">
                                 {renderCategoryIcon(cat.icon, "h-3.5 w-3.5")}
