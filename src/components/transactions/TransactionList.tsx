@@ -199,7 +199,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground sm:hidden">
-                          {transaction.category?.name} • {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                          {transaction.category?.name} • {new Date(transaction.date + 'T00:00:00').toLocaleDateString('pt-BR')}
                         </p>
                       </div>
                     </div>
@@ -228,7 +228,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                     })()}
                   </TableCell>
                   <TableCell className="hidden sm:table-cell text-muted-foreground">
-                    {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                    {new Date(transaction.date + 'T00:00:00').toLocaleDateString('pt-BR')}
                   </TableCell>
                   <TableCell className="text-right">
                     <span className={`font-semibold ${transaction.category?.type === 'income' ? 'text-success' : 'text-destructive'}`}>

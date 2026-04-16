@@ -190,7 +190,7 @@ export default function InvoiceDetail() {
                             </div>
                             <p className="text-xs text-muted-foreground">
                               {t.category?.name && `${t.category.name} • `}
-                              {format(new Date(t.date), 'dd/MM')}
+                              {format(new Date(t.date + 'T00:00:00'), 'dd/MM')}
                             </p>
                           </div>
                         </div>
