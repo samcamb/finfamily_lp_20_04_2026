@@ -138,6 +138,11 @@ export function TransactionDialog({
   const incomeCategories = categories.filter((c) => c.type === "income");
   const expenseCategories = categories.filter((c) => c.type === "expense");
 
+  // Group expense categories for display
+  const variaveisExpenses = expenseCategories.filter(c => c.budget_group === 'variaveis');
+  const nonVariaveisExpenses = expenseCategories.filter(c => c.budget_group && c.budget_group !== 'variaveis');
+  const ungroupedExpenses = expenseCategories.filter(c => !c.budget_group);
+
   const getPaymentMethodIcon = (type: "bank_account" | "credit_card" | "wallet") => {
     switch (type) {
       case "bank_account":
