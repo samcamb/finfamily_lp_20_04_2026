@@ -124,6 +124,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'bank', id: account.id, name: account.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar extrato
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingBank(account); setDialogType('bank'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
@@ -187,6 +190,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'card', id: card.id, name: card.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar fatura
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingCard(card); setDialogType('card'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
@@ -244,6 +250,9 @@ export function AccountsSettings() {
                         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setImportTarget({ type: 'wallet', id: wallet.id, name: wallet.name })}>
+                          <Upload className="h-4 w-4 mr-2" /> Importar lançamentos
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setEditingWallet(wallet); setDialogType('wallet'); }}>
                           <Pencil className="h-4 w-4 mr-2" /> Editar
                         </DropdownMenuItem>
