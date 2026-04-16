@@ -67,7 +67,7 @@ const formatBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
 export function ImportStatementDialog({ open, onOpenChange, accountType, accountId, accountName }: Props) {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const { categories, createCategory } = useCategories();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -108,6 +108,10 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
   const handleAnalyze = async () => {
     setAnalyzing(true);
     try {
+      if (!session?.access_token) {
+        throw new Error('Sessão expirada. Faça login novamente.');
+      }
+
       const payload: any = { accountName };
 
       if (tab === 'text') {
@@ -142,7 +146,10 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         payload.preParsedJson = arr;
       }
 
-      const { data, error } = await supabase.functions.invoke('import-statement', { body: payload });
+      const { data, error } = await supabase.functions.invoke('import-statement', {
+        body: payload,
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
 
