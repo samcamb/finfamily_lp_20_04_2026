@@ -292,6 +292,17 @@ export function AccountsSettings() {
         householdId={profile?.household_id || ''}
       />
 
+      {/* Import Statement Dialog */}
+      {importTarget && (
+        <ImportStatementDialog
+          open={!!importTarget}
+          onOpenChange={(open) => !open && setImportTarget(null)}
+          accountType={importTarget.type}
+          accountId={importTarget.id}
+          accountName={importTarget.name}
+        />
+      )}
+
       {/* Delete Confirmation */}
       <AlertDialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <AlertDialogContent>
