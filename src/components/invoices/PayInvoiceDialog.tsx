@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { useAccountBalances } from '@/hooks/useAccountBalances';
 import { useCategories } from '@/hooks/useCategories';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,6 +23,10 @@ interface PayInvoiceDialogProps {
     periodLabel: string;
     periodStart?: string;
     periodEnd?: string;
+    /** First day of due-date month, e.g. "2026-04-01". Falls back to current month if absent. */
+    invoiceMonth?: string;
+    /** Already-paid amount on this invoice — used to show "remaining" and prefill input */
+    paidAmount?: number;
   } | null;
 }
 
@@ -32,14 +37,18 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { accounts, wallets } = useAllPaymentMethods();
+  const { balanceMap } = useAccountBalances();
   const { categories } = useCategories();
   const { profile } = useAuth();
   const queryClient = useQueryClient();
 
+  const remaining = invoice ? Math.max(0, invoice.total - (invoice.paidAmount || 0)) : 0;
+
   useEffect(() => {
     if (invoice) {
-      setAmount(invoice.total.toFixed(2));
+      setAmount(remaining.toFixed(2));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice]);
 
   useEffect(() => {
@@ -71,13 +80,16 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
         paymentCategory = data;
       }
 
-      // 1. Create a SINGLE expense transaction in the source bank/wallet
-      const { error: insertError } = await supabase
+      const paidValue = parseFloat(amount);
+      const todayISO = new Date().toISOString().split('T')[0];
+
+      // 1. Create the expense transaction in source bank/wallet
+      const { data: insertedTx, error: insertError } = await supabase
         .from('transactions')
         .insert({
-          amount: parseFloat(amount),
+          amount: paidValue,
           description: `Pagamento Fatura ${invoice.cardName} - ${invoice.periodLabel}`,
-          date: new Date().toISOString().split('T')[0],
+          date: todayISO,
           category_id: paymentCategory?.id,
           household_id: profile.household_id,
           created_by_profile_id: profile.id,
@@ -85,21 +97,42 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
           payment_method_type: sourceType,
           is_paid: true,
           is_transfer: false,
-        });
+        })
+        .select()
+        .single();
 
       if (insertError) throw insertError;
 
-      // Note: individual credit card transactions remain `is_paid = true` by default;
-      // settlement is now represented by the cash-out expense above on the source account.
+      // 2. Record the payment against the invoice month
+      const invoiceMonth = invoice.invoiceMonth ||
+        `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`;
+
+      const { error: paymentError } = await supabase
+        .from('credit_card_invoice_payments')
+        .insert({
+          card_id: invoice.cardId,
+          invoice_month: invoiceMonth,
+          amount_paid: paidValue,
+          source_payment_method_id: sourceId,
+          source_payment_method_type: sourceType,
+          transaction_id: insertedTx?.id,
+          household_id: profile.household_id,
+          created_by_profile_id: profile.id,
+        });
+
+      if (paymentError) throw paymentError;
 
       // 3. Invalidate all relevant queries
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: ['account-balances'] });
       queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
 
-      toast.success('Fatura paga com sucesso!');
+      const isFull = paidValue >= remaining - 0.01;
+      toast.success(isFull ? 'Fatura paga com sucesso!' : `Pagamento parcial de R$ ${paidValue.toFixed(2)} registrado`);
       onOpenChange(false);
-    } catch {
+    } catch (err) {
+      console.error('Pay invoice error:', err);
       toast.error('Erro ao pagar fatura');
     } finally {
       setIsSubmitting(false);
@@ -109,6 +142,14 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   if (!invoice) return null;
 
   const sources = sourceType === 'bank_account' ? accounts : wallets;
+
+  const realBalance = (sourceId: string) => {
+    const source = sources.find(s => s.id === sourceId);
+    if (!source) return 0;
+    const initial = Number(source.balance || 0);
+    const delta = balanceMap[source.id] || 0;
+    return initial + delta;
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -125,6 +166,11 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
             <p className="text-sm text-muted-foreground">Cartão</p>
             <p className="font-semibold">{invoice.cardName}</p>
             <p className="text-sm text-muted-foreground">Fatura de {invoice.periodLabel}</p>
+            {(invoice.paidAmount || 0) > 0 && (
+              <p className="text-xs text-success mt-1">
+                Já pago: R$ {(invoice.paidAmount || 0).toFixed(2)} / R$ {invoice.total.toFixed(2)}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -141,7 +187,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              Total da fatura: R$ {invoice.total.toFixed(2)}
+              Restante a pagar: R$ {remaining.toFixed(2)}
             </p>
           </div>
 
@@ -175,13 +221,23 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
                 <SelectValue placeholder="Selecione a conta" />
               </SelectTrigger>
               <SelectContent>
-                {sources.map((source) => (
-                  <SelectItem key={source.id} value={source.id}>
-                    {source.name} - R$ {Number(source.balance || 0).toFixed(2)}
-                  </SelectItem>
-                ))}
+                {sources.map((source) => {
+                  const initial = Number(source.balance || 0);
+                  const delta = balanceMap[source.id] || 0;
+                  const real = initial + delta;
+                  return (
+                    <SelectItem key={source.id} value={source.id}>
+                      {source.name} — R$ {real.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
+            {sourceId && (
+              <p className="text-xs text-muted-foreground">
+                Saldo atual: R$ {realBalance(sourceId).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </p>
+            )}
           </div>
 
           <div className="flex gap-2 pt-4">

@@ -5,6 +5,15 @@ import { useAllPaymentMethods } from './usePaymentMethods';
 import { addMonths, format, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
+export interface InvoicePayment {
+  id: string;
+  amount: number;
+  paid_at: string;
+  source_payment_method_id: string;
+  source_payment_method_type: 'bank_account' | 'wallet' | 'credit_card';
+  source_name: string;
+}
+
 export interface CreditCardInvoice {
   cardId: string;
   cardName: string;
@@ -16,6 +25,7 @@ export interface CreditCardInvoice {
     label: string;
   };
   dueDate: Date;
+  invoiceMonth: string; // YYYY-MM-01 — first day of due month
   transactions: {
     id: string;
     amount: number;
@@ -39,18 +49,20 @@ export interface CreditCardInvoice {
     profile?: { first_name: string | null } | null;
   }[];
   total: number;
+  paidAmount: number;
+  isPaid: boolean;
   isOpen: boolean;
+  payments: InvoicePayment[];
 }
 
 /**
  * Builds the list of credit card invoices for a given month-of-due-date offset.
- * Groups transactions by `invoice_date` (cash-out date) — the same logic used
- * across Lançamentos / Reports / Budgets — so the invoice page is always in
- * sync with the rest of the app.
+ * Groups transactions by `invoice_date` (cash-out date) and matches against
+ * recorded payments in `credit_card_invoice_payments`.
  */
 export function useCreditCardInvoices(monthOffset: number = 0) {
   const { profile } = useAuth();
-  const { cards } = useAllPaymentMethods();
+  const { cards, accounts, wallets } = useAllPaymentMethods();
 
   const { data: invoices = [], isLoading } = useQuery({
     queryKey: ['credit-card-invoices', profile?.household_id, monthOffset, cards.map(c => c.id).join(',')],
@@ -61,8 +73,16 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
       const targetMonth = addMonths(now, monthOffset);
       const dueMonthStart = startOfMonth(targetMonth);
       const dueMonthEnd = endOfMonth(targetMonth);
+      const invoiceMonthKey = format(dueMonthStart, 'yyyy-MM-dd');
 
       const invoicesList: CreditCardInvoice[] = [];
+
+      // Helper to resolve source name
+      const resolveSourceName = (id: string, type: string) => {
+        if (type === 'bank_account') return accounts.find(a => a.id === id)?.name || 'Conta';
+        if (type === 'wallet') return wallets.find(w => w.id === id)?.name || 'Carteira';
+        return 'Conta';
+      };
 
       for (const card of cards) {
         const closingDay = card.closing_day || 1;
@@ -87,8 +107,28 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
 
         const total = (transactions || []).reduce((sum, t) => sum + Number(t.amount), 0);
 
-        // Determine the actual due date: from the first row's invoice_date if any,
-        // otherwise compute it from the target month + dueDay.
+        // Fetch payments for this card + invoice month
+        const { data: paymentsRaw } = await supabase
+          .from('credit_card_invoice_payments')
+          .select('id, amount_paid, paid_at, source_payment_method_id, source_payment_method_type')
+          .eq('household_id', profile.household_id)
+          .eq('card_id', card.id)
+          .eq('invoice_month', invoiceMonthKey)
+          .order('paid_at', { ascending: false });
+
+        const payments: InvoicePayment[] = (paymentsRaw || []).map(p => ({
+          id: p.id,
+          amount: Number(p.amount_paid),
+          paid_at: p.paid_at,
+          source_payment_method_id: p.source_payment_method_id,
+          source_payment_method_type: p.source_payment_method_type as any,
+          source_name: resolveSourceName(p.source_payment_method_id, p.source_payment_method_type),
+        }));
+
+        const paidAmount = payments.reduce((s, p) => s + p.amount, 0);
+        const isPaid = total > 0 && paidAmount >= total - 0.01;
+
+        // Determine the actual due date
         let dueDate: Date;
         if (transactions && transactions.length > 0 && transactions[0].invoice_date) {
           dueDate = new Date(transactions[0].invoice_date + 'T00:00:00');
@@ -96,11 +136,8 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           dueDate = new Date(targetMonth.getFullYear(), targetMonth.getMonth(), dueDay);
         }
 
-        // Period label = month/year of the due date (cash-out month)
         const label = format(dueDate, 'MMMM yyyy', { locale: ptBR });
 
-        // Real purchase-date period covered by this invoice:
-        // closes on `closingDay` of the (dueDate.month - 1) → opens day after closing of (dueDate.month - 2)
         const closingMonth = new Date(dueDate.getFullYear(), dueDate.getMonth() - 1, 1);
         const periodEnd = new Date(closingMonth.getFullYear(), closingMonth.getMonth(), closingDay);
         const periodStart = new Date(closingMonth.getFullYear(), closingMonth.getMonth() - 1, closingDay + 1);
@@ -118,13 +155,17 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
             label,
           },
           dueDate,
+          invoiceMonth: invoiceMonthKey,
           transactions: (transactions || []).map(t => ({
             ...t,
             category: t.category as { id: string; name: string; icon: string; type: 'income' | 'expense' } | null,
             profile: t.profile as { first_name: string | null } | null,
           })) as any,
           total,
+          paidAmount,
+          isPaid,
           isOpen,
+          payments,
         });
       }
 

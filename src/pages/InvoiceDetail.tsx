@@ -42,6 +42,7 @@ export default function InvoiceDetail() {
   const [payingInvoice, setPayingInvoice] = useState<{
     cardId: string; cardName: string; total: number;
     periodLabel: string; periodStart?: string; periodEnd?: string;
+    invoiceMonth?: string; paidAmount?: number;
   } | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [addingPurchase, setAddingPurchase] = useState(false);
@@ -50,19 +51,46 @@ export default function InvoiceDetail() {
   const card = cards.find(c => c.id === cardId);
   const invoice = invoices.find(inv => inv.cardId === cardId);
 
-  // === Card limit usage: sum of ALL unpaid CC transactions for this card ===
+  // === Card limit usage: sum of CC transactions grouped by invoice month,
+  // minus payments already made for that invoice month. ===
   const { data: usedAmount = 0 } = useQuery({
     queryKey: ['card-limit-used', cardId, profile?.household_id],
     enabled: !!cardId && !!profile?.household_id,
     queryFn: async () => {
-      const { data } = await supabase
+      // 1. Sum all CC transactions for this card grouped by invoice_month
+      const { data: txs } = await supabase
         .from('transactions')
-        .select('amount')
+        .select('amount, invoice_date')
         .eq('household_id', profile!.household_id!)
         .eq('payment_method_id', cardId!)
-        .eq('payment_method_type', 'credit_card')
-        .eq('is_paid', false);
-      return (data || []).reduce((s, t) => s + Number(t.amount), 0);
+        .eq('payment_method_type', 'credit_card');
+
+      const totalsByMonth: Record<string, number> = {};
+      for (const t of txs || []) {
+        if (!t.invoice_date) continue;
+        const monthKey = t.invoice_date.slice(0, 7) + '-01';
+        totalsByMonth[monthKey] = (totalsByMonth[monthKey] || 0) + Number(t.amount);
+      }
+
+      // 2. Sum payments per invoice month
+      const { data: payments } = await supabase
+        .from('credit_card_invoice_payments')
+        .select('amount_paid, invoice_month')
+        .eq('household_id', profile!.household_id!)
+        .eq('card_id', cardId!);
+
+      const paidByMonth: Record<string, number> = {};
+      for (const p of payments || []) {
+        paidByMonth[p.invoice_month] = (paidByMonth[p.invoice_month] || 0) + Number(p.amount_paid);
+      }
+
+      // 3. used = sum of (total - paid) for each month, never negative
+      let used = 0;
+      for (const [month, total] of Object.entries(totalsByMonth)) {
+        const paid = paidByMonth[month] || 0;
+        used += Math.max(0, total - paid);
+      }
+      return used;
     },
   });
 
@@ -119,11 +147,12 @@ export default function InvoiceDetail() {
             </div>
           </div>
           {invoice && (() => {
-            const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
-            const statusLabel = allPaid ? 'PAGA' : invoice.isOpen ? 'ABERTA' : 'FECHADA';
-            const statusVariant = allPaid ? 'default' : invoice.isOpen ? 'secondary' : 'destructive';
+            const isPaid = invoice.isPaid;
+            const isPartial = !isPaid && invoice.paidAmount > 0;
+            const statusLabel = isPaid ? 'PAGA' : isPartial ? 'PARCIAL' : invoice.isOpen ? 'ABERTA' : 'FECHADA';
+            const statusVariant = isPaid ? 'default' : isPartial ? 'secondary' : invoice.isOpen ? 'secondary' : 'destructive';
             return (
-              <Badge variant={statusVariant as any} className={`text-xs ${allPaid ? 'bg-success text-success-foreground' : ''}`}>
+              <Badge variant={statusVariant as any} className={`text-xs ${isPaid ? 'bg-success text-success-foreground' : ''}`}>
                 {statusLabel}
               </Badge>
             );
@@ -207,7 +236,7 @@ export default function InvoiceDetail() {
                   </div>
                   <div className="flex gap-2">
                     {(() => {
-                      const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+                      const isPaid = invoice.isPaid;
                       return (
                         <>
                           <Button variant="outline" size="sm" onClick={() => setAddingPurchase(true)}>
@@ -223,11 +252,13 @@ export default function InvoiceDetail() {
                               periodLabel: invoice.period.label,
                               periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
                               periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
+                              invoiceMonth: invoice.invoiceMonth,
+                              paidAmount: invoice.paidAmount,
                             })}
-                            disabled={invoice.total === 0 || allPaid}
+                            disabled={invoice.total === 0 || isPaid}
                           >
                             <Banknote className="h-4 w-4 mr-1" />
-                            {allPaid ? 'Paga' : 'Pagar'}
+                            {isPaid ? 'Paga' : 'Pagar'}
                           </Button>
                         </>
                       );
