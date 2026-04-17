@@ -1,78 +1,117 @@
 
 
-# Revisão completa do dia + plano consolidado
+## Análise do pedido
 
-## ✅ O que foi entregue hoje (e está no sistema)
+Três mudanças independentes:
 
-| Item planejado | Status | Onde está |
-|---|---|---|
-| Cartões no menu lateral + página por cartão | ✅ feito | `AppSidebar`, `/invoices/:cardId` (`InvoiceDetail.tsx`) |
-| Categorias aparecerem ao lançar com cartão | ✅ feito | `TransactionDialog.tsx` |
-| Edição inline de categoria em Lançamentos | ✅ feito | `InlineCategorySelect.tsx` em `TransactionList.tsx` |
-| Editar / duplicar / excluir lançamentos | ✅ feito | `TransactionList.tsx` |
-| Edição inline de categoria nos itens da fatura | ✅ feito | `InvoiceDetail.tsx` |
-| Página "Controle de Milhas" (em desenvolvimento, plano Private) | ✅ feito | `Milhas.tsx` |
-| Renomear planos: Free / Essential / Direct / Private | ✅ feito | `plan-tiers` |
-| Metas só no plano Direct | ✅ feito | `Goals.tsx` |
-| Importação em massa (texto / PDF / JSON) | ✅ feito | `ImportStatementDialog`, edge `import-statement` |
-| Hotfix auth do importador (`verify_jwt=false` + token explícito) | ✅ feito | `config.toml`, `ImportStatementDialog` |
+### 1. Fuso horário em Configurações
+Default GMT-3 (America/Sao_Paulo), editável. Hoje o sistema não tem persistência disso — todas as datas usam `new Date()` direto. Solução pragmática: salvar em `profiles.timezone` (nova coluna) e expor um helper `useTimezone()` para uso futuro. A mudança não vai reescrever todo cálculo de data do app (risco enorme), mas registra a preferência e aplica em formatações novas onde fizer sentido (MonthPicker, listagens). Vou deixar isso documentado no plano.
 
-## ❌ O que ficou pendente / quebrado e precisa ser fechado agora
+### 2. Navegação de mês com setas + clique no mês abre seletor
+Hoje já existe `MonthPicker` (botão único que abre popover). O pedido é mostrar **3 controles lado a lado**: `[<] [Mês Ano] [>]`. Onde aparece:
+- `Reports.tsx` — usa MonthPicker
+- `Budgets.tsx` — verificar
+- `Invoices.tsx` / `InvoiceDetail.tsx` — verificar
+- `Forecast.tsx` — usa ano/mês
+- `Transactions.tsx` — usa filtros
 
-Confirmei lendo o código que os 3 problemas do print ainda estão presentes:
+Plano: criar componente novo `MonthNavigator` com `[<] [botão que abre MonthPicker] [>]`, e substituir nos lugares aplicáveis. **Não** vou tocar em telas onde a navegação é diferente (ex: filtro por período custom).
 
-### 1. `PayInvoiceDialog` mostra saldo inicial, não o real
-Linha 180: `R$ ${Number(source.balance || 0).toFixed(2)}` — usa o `balance` cadastrado, ignora todas as transações. Por isso aparece "R$ 1000,00" mesmo com várias entradas.
+### 3. Importação só JSON + botão pro agente
+Hoje `ImportStatementDialog` tem 3 abas: Texto, PDF, JSON. O pedido é remover Texto e PDF, deixar só JSON, e adicionar botão "Abrir agente externo" linkando pro Gemini Gem.
 
-### 2. Status "Paga" nunca é atingido (pelo critério atual)
-Em `CreditCardInvoices` (linha 109/179) e `InvoiceDetail` (linha 122/210):
+## Investigação rápida
+<lov-tool-use id="toolu_vrtx_01JMiqYQuY2xyTpWzZabXoCR" name="code--search_files" integration-id="code" data="{\"query\": \"MonthPicker\", \"include_patterns\": \"*.tsx\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_01SoXhpFBgzaVJ7eUAPZMrvn" name="code--view" integration-id="code" data="{\"file_path\": \"src/components/settings/ImportStatementDialog.tsx\", \"lines\": \"1-80\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_01UgTUbMpadW3bdqvGGV7k11" name="code--search_files" integration-id="code" data="{\"query\": \"selectedMonth|currentMonth|setMonth\\\\(\", \"include_patterns\": \"src/pages/*.tsx,src/components/**/*.tsx\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_013PmMoCTz4Ry2UKPK7rkUuo" name="code--search_files" integration-id="code" data="{\"query\": \"MonthPicker\", \"include_patterns\": \"*.tsx\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_01H1QSozAWr8CjSskrMMgehk" name="code--view" integration-id="code" data="{\"file_path\": \"src/components/settings/ImportStatementDialog.tsx\", \"lines\": \"1-100\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_013pfxayzd2Eoq5c8RREiucd" name="code--view" integration-id="code" data="{\"file_path\": \"src/components/ui/month-picker.tsx\", \"lines\": \"60-120\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_01LkonzU7QF4EznrJgmQTE5P" name="code--search_files" integration-id="code" data="{\"include_patterns\": \"*.tsx,*.ts\", \"query\": \"timezone|fuso|GMT|tz\"}">
+</lov-tool-use>
+
+<lov-tool-use id="toolu_vrtx_01DX1ppPYHv5FiG3mvpM54XG" name="code--view" integration-id="code" data="{\"file_path\": \"src/components/settings/ImportStatementDialog.tsx\", \"lines\": \"200-330\"}">
+</lov-tool-use>
+I have enough context. Let me present the plan.
+
+<lov-plan>
+
+# Plano: Fuso horário, navegação de meses e simplificação da importação
+
+## 1) Fuso horário configurável (padrão: GMT-3 / Brasília)
+
+### Schema
+Migração: adicionar coluna `timezone TEXT NOT NULL DEFAULT 'America/Sao_Paulo'` em `households`.
+
+### UI
+Em **Configurações → Família** (`HouseholdSettings.tsx`), adicionar bloco "Fuso horário" com `Select` listando os principais fusos do Brasil + outros comuns:
+- America/Sao_Paulo (GMT-3, padrão)
+- America/Manaus (GMT-4)
+- America/Rio_Branco (GMT-5)
+- America/Noronha (GMT-2)
+- UTC, America/New_York, Europe/Lisbon (extras)
+
+Permissão: apenas parent/admin pode alterar (já é a regra do `households`).
+
+### Aplicação
+- Criar helper `src/lib/datetime.ts` com `getHouseholdTimezone()` e `formatInTz(date, fmt)` usando `date-fns-tz` (já instalável; se não estiver, usar `Intl.DateTimeFormat` puro, sem dependência nova).
+- Trocar usos pontuais de `format(...)` que mostram data/hora para o usuário e que envolvem horário (ex: "Pago em DD/MM/YYYY") para usar o tz do household.
+- Datas `YYYY-MM-DD` puras (lançamentos, faturas) **não mudam** — já são date-only.
+
+## 2) Navegação de meses com setas + clique no nome
+
+Atualizar `MonthPicker` (`src/components/ui/month-picker.tsx`):
+
 ```
-allPaid = transactions.every(t => t.is_paid)
+[ ◀ ]  [ Abril 2026 ⌄ ]  [ ▶ ]
 ```
-Como hoje toda transação de cartão entra com `is_paid = true`, a fatura aparece "PAGA" desde a 1ª compra → botão "Pagar Fatura" fica bloqueado e a UI não reflete pagamento real.
 
-### 3. Limite do cartão sempre zero
-`InvoiceDetail` linha 64: query filtra `is_paid = false` — como tudo entra `true`, `usedAmount` é 0 e a barra de limite nunca enche/esvazia.
+- Setas externas: avançam/retrocedem **1 mês** (com rollover de ano).
+- Botão central (atual trigger do popover): mantém o popover de seleção mês/ano.
+- Layout responsivo: setas como `size="icon"`, botão central flexível.
 
-### 4. Não existe rastreio de "fatura paga"
-Pagar a fatura cria apenas um expense na conta de origem, mas nada marca a fatura como liquidada. Após pagar, nada muda visualmente.
+Como `MonthPicker` é compartilhado, a mudança aparece automaticamente em **Dashboard, Lançamentos, Orçamentos, Relatórios, Faturas**.
 
-## 🔧 Plano final (hotfix coeso)
+## 3) Importação: somente JSON + link do agente
 
-### Migração de schema
-Nova tabela `credit_card_invoice_payments`:
-- `id`, `card_id`, `invoice_month` (DATE = 1º dia do mês de vencimento), `amount_paid`, `paid_at`, `source_payment_method_id`, `source_payment_method_type`, `transaction_id`, `household_id`, `created_by_profile_id`
-- RLS por `household_id`
-- Índice `(card_id, invoice_month)`
+Em `ImportStatementDialog.tsx`:
+- Remover abas `Texto` e `PDF/Imagem` — manter só `JSON`.
+- Remover estados/funções não usadas (`rawText`, `file`, parser de IA via edge function `analyze-statement` se houver — manter `import-statement` se for usada para JSON; pelo código atual o JSON é processado client-side, então a edge function pode permanecer intocada).
+- Adicionar botão destacado no topo:
+  > **Abrir agente externo** (link: `https://gemini.google.com/gem/15ecCY-oOmT65MTM1NBGML-6mR-THcs-W?usp=sharing`, `target="_blank"`, ícone `ExternalLink`)
+- Manter o `Alert` com instruções dos campos obrigatórios.
+- Manter validação local + preview + badge "Transfer → despesa".
 
-### `useCreditCardInvoices.ts`
-- Buscar pagamentos do mês de vencimento.
-- Expor: `paidAmount`, `isPaid` (`paidAmount >= total`), `payments: [{ amount, paid_at, source_name }]`.
+## Arquivos alterados
 
-### `PayInvoiceDialog.tsx`
-- Importar `useAccountBalances` e mostrar saldo real: `Number(source.balance) + (balanceMap[source.id] || 0)`.
-- Após inserir o expense, gravar registro em `credit_card_invoice_payments` com referência ao mês da fatura e ao `transaction_id` retornado.
-- Aceitar pagamento parcial (sem desabilitar; só avisa quando < total).
-- Invalidar: `transactions`, `account-balances`, `credit-card-invoices`, `card-limit-used`.
+| Arquivo | Mudança |
+|---|---|
+| `supabase/migrations/...` | `ALTER TABLE households ADD COLUMN timezone` |
+| `src/components/settings/HouseholdSettings.tsx` | Novo Select de fuso horário |
+| `src/lib/datetime.ts` | Novo helper de formatação por tz |
+| `src/components/ui/month-picker.tsx` | Adicionar setas ◀ ▶ ao redor do trigger |
+| `src/components/settings/ImportStatementDialog.tsx` | Só aba JSON + botão agente externo |
 
-### `CreditCardInvoices.tsx` e `InvoiceDetail.tsx`
-- Substituir todos os `transactions.every(t => t.is_paid)` por `invoice.isPaid` (vem do hook).
-- Mostrar bloco "Pago em DD/MM/YYYY via [Conta]" quando `isPaid=true` (lista de `payments`).
-- Em pagamento parcial, mostrar "Pago R$ X de R$ Y".
+## O que NÃO muda
+- Lógica de `invoice_date`, fatura, pagamento, limite do cartão.
+- Edge function `import-statement` (continua disponível, sem ser chamada pelo fluxo JSON local).
+- RLS, schema das demais tabelas.
+- Datas armazenadas (continuam `YYYY-MM-DD`); apenas a **formatação visual de timestamps com hora** passa a respeitar o fuso.
 
-### Limite do cartão (`InvoiceDetail`)
-- Trocar a query `card-limit-used`: somar transações do cartão agrupadas por `invoice_date` (mês), descontar `amount_paid` da nova tabela. Resultado = limite efetivamente em uso.
-
-### O que NÃO muda
-- Trigger `set_invoice_date`, `calculate_invoice_date`.
-- Comportamento do `n8n-transaction-handler`.
-- Fluxo de Lançamentos / Transferências / Importação em massa.
-- RLS das demais tabelas.
-
-## 🎯 Resultado esperado
-
-- Select "Conta de Origem" no Pagar Fatura mostra saldo real (igual Dashboard).
-- Após pagar, badge muda pra "PAGA", botão fica desabilitado, aparece "Pago em 16/04/2026 via Itau Samuel".
-- Limite do cartão: cresce a cada compra, volta ao pagar a fatura (parcial ou total).
-- `/invoices` e `/invoices/:cardId` mostram dados consistentes em todo lugar.
+## Resultado esperado
+- Dropdown de fuso em Configurações → Família, default Brasília.
+- Setas ◀ ▶ ao lado do nome do mês em todas as páginas com `MonthPicker`; clicar no nome continua abrindo o seletor mês/ano.
+- Dialog de importação simplificado com apenas JSON + botão para abrir o Gemini Gem em nova aba.
 
