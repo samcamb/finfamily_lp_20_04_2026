@@ -34,7 +34,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Code2, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Loader2, Code2, AlertTriangle, ExternalLink, AlertCircle } from 'lucide-react';
 
 type AccountType = 'bank' | 'card' | 'wallet';
 
@@ -45,8 +46,12 @@ interface ParsedTx {
   type: 'income' | 'expense' | 'transfer';
   date: string;
   installment_total: number | null;
+  installment_number: number | null;
+  installment_group_id: string | null;
   is_paid: boolean;
   selected: boolean;
+  existsAlready?: boolean;
+  existingMatch?: { date: string; amount: number; description: string };
 }
 
 interface Props {
@@ -65,6 +70,28 @@ const ACCOUNT_TYPE_TO_DB: Record<AccountType, 'bank_account' | 'credit_card' | '
 
 const formatBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+// Normaliza texto: lowercase, sem acento, sem múltiplos espaços, sem pontuação leve
+const normalize = (s: string) =>
+  (s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Considera similar se as 3 primeiras palavras (>= 3 chars) forem iguais
+const isSimilarDescription = (a: string, b: string) => {
+  const na = normalize(a);
+  const nb = normalize(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const wa = na.split(' ').filter((w) => w.length >= 3).slice(0, 3).join(' ');
+  const wb = nb.split(' ').filter((w) => w.length >= 3).slice(0, 3).join(' ');
+  if (!wa || !wb) return false;
+  return wa === wb || na.includes(wb) || nb.includes(wa);
+};
 
 export function ImportStatementDialog({ open, onOpenChange, accountType, accountId, accountName }: Props) {
   const { profile, session } = useAuth();
@@ -126,13 +153,69 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
 
-      const txs: ParsedTx[] = ((data as any).transactions || []).map((t: any) => ({ ...t, selected: true }));
+      const rawTxs = (data as any).transactions || [];
+      const txs: ParsedTx[] = rawTxs.map((t: any) => ({
+        amount: t.amount,
+        description: t.description,
+        categoryName: t.categoryName,
+        type: t.type,
+        date: t.date,
+        installment_total: t.installment_total ?? null,
+        installment_number: t.installment_number ?? (t.installment_total ? 1 : null),
+        installment_group_id: t.installment_group_id ?? null,
+        is_paid: t.is_paid ?? false,
+        selected: true,
+      }));
+
       if (txs.length === 0) {
         toast({ title: 'Nenhuma transação encontrada', variant: 'destructive' });
-      } else {
-        setParsed(txs);
-        toast({ title: `${txs.length} transações detectadas`, description: 'Revise antes de importar.' });
+        return;
       }
+
+      // Anti-duplicata: busca transações existentes do household com mesmo valor + data
+      let dupCount = 0;
+      if (profile?.household_id) {
+        const uniqueAmounts = Array.from(new Set(txs.map((t) => t.amount)));
+        const uniqueDates = Array.from(new Set(txs.map((t) => t.date)));
+        const { data: existing, error: existErr } = await supabase
+          .from('transactions')
+          .select('date, amount, description')
+          .eq('household_id', profile.household_id)
+          .in('amount', uniqueAmounts)
+          .in('date', uniqueDates);
+
+        if (existErr) {
+          console.warn('Erro buscando duplicatas (seguindo sem checagem):', existErr);
+        } else if (existing && existing.length > 0) {
+          for (const tx of txs) {
+            const match = existing.find(
+              (e: any) =>
+                Number(e.amount) === Number(tx.amount) &&
+                e.date === tx.date &&
+                isSimilarDescription(e.description || '', tx.description)
+            );
+            if (match) {
+              tx.existsAlready = true;
+              tx.existingMatch = {
+                date: match.date,
+                amount: Number(match.amount),
+                description: match.description || '',
+              };
+              tx.selected = false;
+              dupCount++;
+            }
+          }
+        }
+      }
+
+      setParsed(txs);
+      toast({
+        title: `${txs.length} transações detectadas`,
+        description:
+          dupCount > 0
+            ? `${dupCount} já existem no sistema e foram desmarcadas automaticamente.`
+            : 'Revise antes de importar.',
+      });
     } catch (e: any) {
       const msg = e?.message || (typeof e === 'string' ? e : 'Erro desconhecido');
       console.error('Analyze error:', e);
@@ -152,7 +235,6 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       (c) => c.name.trim().toLowerCase() === norm && c.type === type
     );
     if (existing) return existing.id;
-    // Cria a categoria automaticamente
     try {
       const created = await createCategory.mutateAsync({ name: name.trim(), icon: 'tag', type });
       return created.id;
@@ -175,9 +257,28 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       const pmType = ACCOUNT_TYPE_TO_DB[accountType];
       const rows: any[] = [];
 
+      // Cache de installment_group_id por chave (descrição base + total + amount) quando IA não enviar
+      const groupCache = new Map<string, string>();
+      const groupKey = (t: ParsedTx) => {
+        // Tira sufixo "(NN/MM)" da descrição pra agrupar parcelas da mesma compra
+        const base = t.description.replace(/\s*\(?\d{1,2}\s*\/\s*\d{1,2}\)?\s*$/i, '').trim();
+        return `${normalize(base)}|${t.amount}|${t.installment_total}`;
+      };
+
       for (const t of selected) {
         const txType: 'income' | 'expense' = t.type === 'income' ? 'income' : 'expense';
         const categoryId = await resolveCategoryId(t.categoryName, txType);
+
+        let groupId: string | null = t.installment_group_id;
+        if (t.installment_total && !groupId) {
+          const key = groupKey(t);
+          if (!groupCache.has(key)) groupCache.set(key, crypto.randomUUID());
+          groupId = groupCache.get(key)!;
+        }
+
+        const installmentNumber = t.installment_total
+          ? (t.installment_number && t.installment_number > 0 ? t.installment_number : 1)
+          : null;
 
         rows.push({
           household_id: profile.household_id,
@@ -189,7 +290,8 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
           description: t.description,
           date: t.date,
           installment_total: t.installment_total,
-          installment_number: t.installment_total ? 1 : null,
+          installment_number: installmentNumber,
+          installment_group_id: groupId,
           // Cartão entra como não pago (regra de limite); demais respeitam is_paid da IA
           is_paid: pmType === 'credit_card' ? false : t.is_paid,
           is_transfer: t.type === 'transfer',
@@ -213,6 +315,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
 
   const selectedCount = parsed.filter((t) => t.selected).length;
   const totalSelected = parsed.filter((t) => t.selected).reduce((s, t) => s + t.amount, 0);
+  const dupTotal = parsed.filter((t) => t.existsAlready).length;
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -240,13 +343,23 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
 
             <Alert>
               <AlertTriangle className="h-4 w-4" />
-              <AlertDescription className="text-xs">
-                A conta/cartão de destino é definida pelo botão "Importar" que você clicou — <strong>não precisa enviar <code>accountName</code> no JSON</strong> (se vier, é ignorado).<br />
-                Campos obrigatórios por item: <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>. Transferências são importadas como saídas (despesa) — para débito+crédito espelhado, use a tela de Transferências.
+              <AlertDescription className="text-xs space-y-1">
+                <div>
+                  A conta/cartão de destino é definida pelo botão "Importar" — <strong>não envie <code>accountName</code> no JSON</strong>.
+                </div>
+                <div>
+                  <strong>Campos por item:</strong> <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>, <code>installment_total</code>, <code>installment_number</code> (parcela atual).
+                </div>
+                <div>
+                  <strong>Cartão de crédito:</strong> em parcelados, gere uma linha por parcela (atual + futuras), com <code>date</code> = vencimento da fatura daquela parcela.
+                </div>
+                <div>
+                  <strong>Anti-duplicata:</strong> antes de importar, o sistema confere valor + data + descrição similar e desmarca automaticamente o que já existe.
+                </div>
               </AlertDescription>
             </Alert>
             <Textarea
-              placeholder='[{"amount": 150.5, "description": "PIX Mercado", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
+              placeholder='[{"amount": 250.00, "description": "Curso XPTO (03/12)", "categoryName": "Lazer", "type": "expense", "date": "2026-04-03", "installment_total": 12, "installment_number": 3, "is_paid": false}]'
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               rows={14}
@@ -255,91 +368,118 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
           </div>
         ) : (
           <div className="overflow-y-auto flex-1">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10"></TableHead>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Categoria</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {parsed.map((t, i) => {
-                  const txType: 'income' | 'expense' = t.type === 'income' ? 'income' : 'expense';
-                  const availableCategories = categories.filter((c) => c.type === txType);
-                  return (
-                    <TableRow key={i}>
-                      <TableCell>
-                        <Checkbox
-                          checked={t.selected}
-                          onCheckedChange={(v) => updateTx(i, { selected: !!v })}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="date"
-                          value={t.date}
-                          onChange={(e) => updateTx(i, { date: e.target.value })}
-                          className="h-8 w-36"
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={t.description}
-                            onChange={(e) => updateTx(i, { description: e.target.value })}
-                            className="h-8"
+            {dupTotal > 0 && (
+              <Alert className="mb-3">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription className="text-xs">
+                  <strong>{dupTotal}</strong> de {parsed.length} transações já existem no sistema e foram <strong>desmarcadas</strong>. Marque manualmente se quiser importar mesmo assim.
+                </AlertDescription>
+              </Alert>
+            )}
+            <TooltipProvider>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10"></TableHead>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead>Categoria</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {parsed.map((t, i) => {
+                    const txType: 'income' | 'expense' = t.type === 'income' ? 'income' : 'expense';
+                    const availableCategories = categories.filter((c) => c.type === txType);
+                    return (
+                      <TableRow key={i} className={t.existsAlready ? 'opacity-60' : ''}>
+                        <TableCell>
+                          <Checkbox
+                            checked={t.selected}
+                            onCheckedChange={(v) => updateTx(i, { selected: !!v })}
                           />
-                          {t.type === 'transfer' && (
-                            <Badge variant="outline" className="text-xs whitespace-nowrap">
-                              Transfer → despesa
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          value={t.categoryName}
-                          onValueChange={(v) => updateTx(i, { categoryName: v })}
-                        >
-                          <SelectTrigger className="h-8 w-44">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {/* Categoria sugerida pela IA (pode não existir ainda) */}
-                            {!availableCategories.some(
-                              (c) => c.name.toLowerCase() === t.categoryName.toLowerCase()
-                            ) && (
-                              <SelectItem value={t.categoryName}>
-                                {t.categoryName} (nova)
-                              </SelectItem>
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            type="date"
+                            value={t.date}
+                            onChange={(e) => updateTx(i, { date: e.target.value })}
+                            className="h-8 w-36"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Input
+                              value={t.description}
+                              onChange={(e) => updateTx(i, { description: e.target.value })}
+                              className="h-8"
+                            />
+                            {t.installment_total && (
+                              <Badge variant="secondary" className="text-xs whitespace-nowrap">
+                                {t.installment_number ?? 1}/{t.installment_total}
+                              </Badge>
                             )}
-                            {availableCategories.map((c) => (
-                              <SelectItem key={c.id} value={c.name}>
-                                {c.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Input
-                          type="number"
-                          step="0.01"
-                          value={t.amount}
-                          onChange={(e) => updateTx(i, { amount: Number(e.target.value) })}
-                          className={`h-8 w-28 text-right ${
-                            t.type === 'income' ? 'text-green-600' : 'text-red-600'
-                          }`}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                            {t.type === 'transfer' && (
+                              <Badge variant="outline" className="text-xs whitespace-nowrap">
+                                Transfer → despesa
+                              </Badge>
+                            )}
+                            {t.existsAlready && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Badge variant="destructive" className="text-xs whitespace-nowrap">
+                                    Já existe
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent className="text-xs">
+                                  <div>Existente: {t.existingMatch?.description}</div>
+                                  <div>{t.existingMatch?.date} — {formatBRL(t.existingMatch?.amount || 0)}</div>
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={t.categoryName}
+                            onValueChange={(v) => updateTx(i, { categoryName: v })}
+                          >
+                            <SelectTrigger className="h-8 w-44">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {!availableCategories.some(
+                                (c) => c.name.toLowerCase() === t.categoryName.toLowerCase()
+                              ) && (
+                                <SelectItem value={t.categoryName}>
+                                  {t.categoryName} (nova)
+                                </SelectItem>
+                              )}
+                              {availableCategories.map((c) => (
+                                <SelectItem key={c.id} value={c.name}>
+                                  {c.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Input
+                            type="number"
+                            step="0.01"
+                            value={t.amount}
+                            onChange={(e) => updateTx(i, { amount: Number(e.target.value) })}
+                            className={`h-8 w-28 text-right ${
+                              t.type === 'income' ? 'text-green-600' : 'text-red-600'
+                            }`}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TooltipProvider>
             <div className="mt-3 text-sm text-muted-foreground">
               {selectedCount} de {parsed.length} selecionadas — Total: {formatBRL(totalSelected)}
             </div>
