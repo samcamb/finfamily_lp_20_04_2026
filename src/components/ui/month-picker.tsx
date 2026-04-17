@@ -49,18 +49,42 @@ export function MonthPicker({ value, onChange, className }: MonthPickerProps) {
     return now.getMonth() === monthIndex && now.getFullYear() === viewYear;
   };
 
+  const goPrev = () => {
+    const m = value.month - 1;
+    if (m < 0) {
+      onChange({ month: 11, year: value.year - 1 });
+      setViewYear(value.year - 1);
+    } else {
+      onChange({ month: m, year: value.year });
+    }
+  };
+
+  const goNext = () => {
+    const m = value.month + 1;
+    if (m > 11) {
+      onChange({ month: 0, year: value.year + 1 });
+      setViewYear(value.year + 1);
+    } else {
+      onChange({ month: m, year: value.year });
+    }
+  };
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className={cn("w-[200px] justify-start text-left font-normal", className)}
-        >
-          <Calendar className="mr-2 h-4 w-4" />
-          {MONTHS[value.month].full} {value.year}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[280px] p-0" align="start">
+    <div className={cn("flex items-center gap-1", className)}>
+      <Button variant="outline" size="icon" onClick={goPrev} className="h-9 w-9 shrink-0" aria-label="Mês anterior">
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            className="flex-1 min-w-[140px] justify-center text-center font-normal"
+          >
+            <Calendar className="mr-2 h-4 w-4" />
+            {MONTHS[value.month].full} {value.year}
+          </Button>
+        </PopoverTrigger>
+      <PopoverContent className="w-[280px] p-0" align="center">
         <div className="p-3 space-y-3">
           {/* Year Navigation */}
           <div className="flex items-center justify-between">
@@ -113,6 +137,10 @@ export function MonthPicker({ value, onChange, className }: MonthPickerProps) {
           </Button>
         </div>
       </PopoverContent>
-    </Popover>
+      </Popover>
+      <Button variant="outline" size="icon" onClick={goNext} className="h-9 w-9 shrink-0" aria-label="Próximo mês">
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
   );
 }
