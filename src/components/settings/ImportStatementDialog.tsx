@@ -241,11 +241,12 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
             <Alert>
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription className="text-xs">
+                A conta/cartão de destino é definida pelo botão "Importar" que você clicou — <strong>não precisa enviar <code>accountName</code> no JSON</strong> (se vier, é ignorado).<br />
                 Campos obrigatórios por item: <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>. Transferências são importadas como saídas (despesa) — para débito+crédito espelhado, use a tela de Transferências.
               </AlertDescription>
             </Alert>
             <Textarea
-              placeholder='[{"amount": 150.5, "description": "...", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
+              placeholder='[{"amount": 150.5, "description": "PIX Mercado", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               rows={14}
