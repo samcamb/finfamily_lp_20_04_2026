@@ -268,6 +268,29 @@ export default function InvoiceDetail() {
               </CardContent>
             </Card>
 
+            {/* Payment History */}
+            {invoice.payments.length > 0 && (
+              <Card className="border-success/30 bg-success/5">
+                <CardContent className="p-4 space-y-2">
+                  <p className="text-sm font-medium text-success">
+                    {invoice.isPaid
+                      ? '✓ Fatura paga'
+                      : `Pago parcialmente: R$ ${invoice.paidAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} de R$ ${invoice.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                  </p>
+                  <div className="space-y-1">
+                    {invoice.payments.map(p => (
+                      <div key={p.id} className="text-xs text-muted-foreground flex justify-between">
+                        <span>{format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}</span>
+                        <span className="font-medium text-foreground">
+                          R$ {p.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Transactions */}
             <Card>
               <CardContent className="p-0">
