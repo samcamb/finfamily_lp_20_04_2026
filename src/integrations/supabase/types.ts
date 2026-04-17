@@ -338,6 +338,7 @@ export type Database = {
           monthly_salary: number | null
           name: string
           plan_tier: Database["public"]["Enums"]["plan_tier"]
+          timezone: string
           updated_at: string
         }
         Insert: {
@@ -348,6 +349,7 @@ export type Database = {
           monthly_salary?: number | null
           name: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
+          timezone?: string
           updated_at?: string
         }
         Update: {
@@ -358,6 +360,7 @@ export type Database = {
           monthly_salary?: number | null
           name?: string
           plan_tier?: Database["public"]["Enums"]["plan_tier"]
+          timezone?: string
           updated_at?: string
         }
         Relationships: []

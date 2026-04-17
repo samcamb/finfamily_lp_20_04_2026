@@ -10,11 +10,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Crown, User, UserPlus, Clock, Trash2, Copy, Users, Baby } from 'lucide-react';
 import { InviteMemberDialog } from './InviteMemberDialog';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { TIMEZONE_OPTIONS, DEFAULT_TIMEZONE } from '@/lib/datetime';
 
 export function HouseholdSettings() {
   const { profile } = useAuth();
@@ -24,11 +26,13 @@ export function HouseholdSettings() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [householdName, setHouseholdName] = useState('');
+  const [timezone, setTimezone] = useState<string>(DEFAULT_TIMEZONE);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 
   useEffect(() => {
     if (household?.name) setHouseholdName(household.name);
-  }, [household?.name]);
+    if ((household as any)?.timezone) setTimezone((household as any).timezone);
+  }, [household?.name, (household as any)?.timezone]);
 
   const handleSave = async () => {
     if (!household) return;
@@ -37,7 +41,7 @@ export function HouseholdSettings() {
     try {
       const { error } = await supabase
         .from('households')
-        .update({ name: householdName.trim() })
+        .update({ name: householdName.trim(), timezone } as any)
         .eq('id', household.id);
 
       if (error) throw error;
@@ -99,6 +103,23 @@ export function HouseholdSettings() {
               value={householdName}
               onChange={(e) => setHouseholdName(e.target.value)}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="household-tz">Fuso horário</Label>
+            <Select value={timezone} onValueChange={setTimezone}>
+              <SelectTrigger id="household-tz">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TIMEZONE_OPTIONS.map((tz) => (
+                  <SelectItem key={tz.value} value={tz.value}>{tz.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Usado para formatar datas e horários exibidos no app. Padrão: Brasília (GMT-3).
+            </p>
           </div>
 
           <Button onClick={handleSave} disabled={isLoading || !householdName.trim()}>

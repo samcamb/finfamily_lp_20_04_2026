@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, FileText, Image as ImageIcon, Code2, AlertTriangle } from 'lucide-react';
+import { Loader2, Code2, AlertTriangle, ExternalLink } from 'lucide-react';
 
 type AccountType = 'bank' | 'card' | 'wallet';
 
@@ -72,38 +72,20 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<'text' | 'file' | 'json'>('text');
-  const [rawText, setRawText] = useState('');
   const [jsonText, setJsonText] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [parsed, setParsed] = useState<ParsedTx[]>([]);
 
   const reset = () => {
-    setRawText('');
     setJsonText('');
-    setFile(null);
     setParsed([]);
-    setTab('text');
   };
 
   const handleClose = (v: boolean) => {
     if (!v) reset();
     onOpenChange(v);
   };
-
-  const fileToBase64 = (f: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = reader.result as string;
-        const base64 = result.split(',')[1] ?? '';
-        resolve(base64);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(f);
-    });
 
   const handleAnalyze = async () => {
     setAnalyzing(true);
@@ -114,37 +96,28 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
 
       const payload: any = { accountName };
 
-      if (tab === 'text') {
-        if (!rawText.trim()) throw new Error('Cole o texto do extrato.');
-        payload.rawText = rawText;
-      } else if (tab === 'file') {
-        if (!file) throw new Error('Selecione um arquivo PDF ou imagem.');
-        payload.fileBase64 = await fileToBase64(file);
-        payload.fileMime = file.type || 'application/pdf';
-      } else {
-        if (!jsonText.trim()) throw new Error('Cole o JSON gerado pelo seu agente.');
-        let arr: any;
-        try {
-          arr = JSON.parse(jsonText);
-        } catch {
-          throw new Error('JSON inválido — verifique se é um array bem formado.');
-        }
-        if (!Array.isArray(arr)) throw new Error('O JSON deve ser um array.');
-        const issues: string[] = [];
-        arr.forEach((t: any, i: number) => {
-          if (!t || typeof t !== 'object') return issues.push(`Linha ${i + 1}: item inválido`);
-          if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount <= 0)
-            issues.push(`Linha ${i + 1}: amount precisa ser número > 0`);
-          if (!t.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.date)))
-            issues.push(`Linha ${i + 1}: date precisa ser "YYYY-MM-DD"`);
-          if (!['income', 'expense', 'transfer'].includes(t.type))
-            issues.push(`Linha ${i + 1}: type inválido ("${t.type}")`);
-        });
-        if (issues.length > 0) {
-          throw new Error(issues.slice(0, 5).join(' | ') + (issues.length > 5 ? ` (+${issues.length - 5} outros)` : ''));
-        }
-        payload.preParsedJson = arr;
+      if (!jsonText.trim()) throw new Error('Cole o JSON gerado pelo seu agente.');
+      let arr: any;
+      try {
+        arr = JSON.parse(jsonText);
+      } catch {
+        throw new Error('JSON inválido — verifique se é um array bem formado.');
       }
+      if (!Array.isArray(arr)) throw new Error('O JSON deve ser um array.');
+      const issues: string[] = [];
+      arr.forEach((t: any, i: number) => {
+        if (!t || typeof t !== 'object') return issues.push(`Linha ${i + 1}: item inválido`);
+        if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount <= 0)
+          issues.push(`Linha ${i + 1}: amount precisa ser número > 0`);
+        if (!t.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.date)))
+          issues.push(`Linha ${i + 1}: date precisa ser "YYYY-MM-DD"`);
+        if (!['income', 'expense', 'transfer'].includes(t.type))
+          issues.push(`Linha ${i + 1}: type inválido ("${t.type}")`);
+      });
+      if (issues.length > 0) {
+        throw new Error(issues.slice(0, 5).join(' | ') + (issues.length > 5 ? ` (+${issues.length - 5} outros)` : ''));
+      }
+      payload.preParsedJson = arr;
 
       const { data, error } = await supabase.functions.invoke('import-statement', {
         body: payload,
@@ -247,60 +220,37 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         <DialogHeader>
           <DialogTitle>Importar extrato — {accountName}</DialogTitle>
           <DialogDescription>
-            Cole texto, faça upload de PDF/imagem ou cole um JSON. A IA categoriza automaticamente.
+            Cole o JSON gerado pelo agente externo para importar várias transações de uma vez.
           </DialogDescription>
         </DialogHeader>
 
         {parsed.length === 0 ? (
           <div className="space-y-4 overflow-y-auto">
-            <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-              <TabsList className="grid w-full grid-cols-3">
-                <TabsTrigger value="text"><FileText className="h-4 w-4 mr-2" />Texto</TabsTrigger>
-                <TabsTrigger value="file"><ImageIcon className="h-4 w-4 mr-2" />PDF/Imagem</TabsTrigger>
-                <TabsTrigger value="json"><Code2 className="h-4 w-4 mr-2" />JSON pronto</TabsTrigger>
-              </TabsList>
+            <Button
+              variant="outline"
+              className="w-full justify-between"
+              onClick={() => window.open('https://gemini.google.com/gem/15ecCY-oOmT65MTM1NBGML-6mR-THcs-W?usp=sharing', '_blank', 'noopener,noreferrer')}
+            >
+              <span className="flex items-center gap-2">
+                <Code2 className="h-4 w-4" />
+                Abrir agente externo (gerar JSON)
+              </span>
+              <ExternalLink className="h-4 w-4" />
+            </Button>
 
-              <TabsContent value="text" className="space-y-2">
-                <Textarea
-                  placeholder="Cole aqui o texto do extrato bancário ou da fatura do cartão..."
-                  value={rawText}
-                  onChange={(e) => setRawText(e.target.value)}
-                  rows={12}
-                />
-              </TabsContent>
-
-              <TabsContent value="file" className="space-y-2">
-                <Input
-                  type="file"
-                  accept=".pdf,image/*"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                />
-                {file && (
-                  <p className="text-sm text-muted-foreground">
-                    Arquivo: {file.name} ({(file.size / 1024).toFixed(0)} KB)
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  Suporta PDF, JPG, PNG. Máx ~10 MB.
-                </p>
-              </TabsContent>
-
-              <TabsContent value="json" className="space-y-2">
-                <Alert>
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription className="text-xs">
-                    Campos obrigatórios por item: <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>. Transferências são importadas como saídas (despesa) — para débito+crédito espelhado, use a tela de Transferências.
-                  </AlertDescription>
-                </Alert>
-                <Textarea
-                  placeholder='[{"amount": 150.5, "description": "...", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
-                  value={jsonText}
-                  onChange={(e) => setJsonText(e.target.value)}
-                  rows={12}
-                  className="font-mono text-xs"
-                />
-              </TabsContent>
-            </Tabs>
+            <Alert>
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription className="text-xs">
+                Campos obrigatórios por item: <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>. Transferências são importadas como saídas (despesa) — para débito+crédito espelhado, use a tela de Transferências.
+              </AlertDescription>
+            </Alert>
+            <Textarea
+              placeholder='[{"amount": 150.5, "description": "...", "categoryName": "Alimentação", "type": "expense", "date": "2026-01-15", "installment_total": null, "is_paid": true}]'
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+              rows={14}
+              className="font-mono text-xs"
+            />
           </div>
         ) : (
           <div className="overflow-y-auto flex-1">
