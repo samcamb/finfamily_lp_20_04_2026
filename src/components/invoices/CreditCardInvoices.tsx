@@ -24,6 +24,8 @@ interface PayingInvoice {
   periodLabel: string;
   periodStart?: string;
   periodEnd?: string;
+  invoiceMonth?: string;
+  paidAmount?: number;
 }
 
 interface AddingPurchase {
@@ -106,11 +108,12 @@ export function CreditCardInvoices() {
                 </div>
                 <div className="flex items-center gap-3">
                   {(() => {
-                    const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
-                    const statusLabel = allPaid ? 'Paga' : invoice.isOpen ? 'Aberta' : 'Fechada';
-                    const statusVariant = allPaid ? 'default' : invoice.isOpen ? 'secondary' : 'destructive';
+                    const isPaid = invoice.isPaid;
+                    const isPartial = !isPaid && invoice.paidAmount > 0;
+                    const statusLabel = isPaid ? 'Paga' : isPartial ? 'Parcial' : invoice.isOpen ? 'Aberta' : 'Fechada';
+                    const statusVariant = isPaid ? 'default' : isPartial ? 'secondary' : invoice.isOpen ? 'secondary' : 'destructive';
                     return (
-                      <Badge variant={statusVariant as any} className={allPaid ? 'bg-success text-success-foreground' : ''}>
+                      <Badge variant={statusVariant as any} className={isPaid ? 'bg-success text-success-foreground' : ''}>
                         {statusLabel}
                       </Badge>
                     );
@@ -173,10 +176,24 @@ export function CreditCardInvoices() {
                   </p>
                 )}
 
+                {/* Payment History */}
+                {invoice.payments.length > 0 && (
+                  <div className="rounded-lg border bg-success/5 p-3 space-y-1.5">
+                    <p className="text-xs font-medium text-success">
+                      {invoice.isPaid ? '✓ Fatura paga' : `Pago parcialmente: R$ ${invoice.paidAmount.toFixed(2)} de R$ ${invoice.total.toFixed(2)}`}
+                    </p>
+                    {invoice.payments.map(p => (
+                      <p key={p.id} className="text-xs text-muted-foreground">
+                        R$ {p.amount.toFixed(2)} em {format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
                 {/* Action Buttons */}
                 <div className="flex gap-2 pt-2">
                   {(() => {
-                    const allPaid = invoice.transactions.length > 0 && invoice.transactions.every(t => t.is_paid);
+                    const isPaid = invoice.isPaid;
                     return (
                       <>
                         <Button
@@ -201,11 +218,13 @@ export function CreditCardInvoices() {
                             periodLabel: invoice.period.label,
                             periodStart: format(invoice.period.start, 'yyyy-MM-dd'),
                             periodEnd: format(invoice.period.end, 'yyyy-MM-dd'),
+                            invoiceMonth: invoice.invoiceMonth,
+                            paidAmount: invoice.paidAmount,
                           })}
-                          disabled={invoice.total === 0 || allPaid}
+                          disabled={invoice.total === 0 || isPaid}
                         >
                           <Banknote className="h-4 w-4 mr-2" />
-                          {allPaid ? 'Fatura Paga' : 'Pagar Fatura'}
+                          {isPaid ? 'Fatura Paga' : 'Pagar Fatura'}
                         </Button>
                       </>
                     );

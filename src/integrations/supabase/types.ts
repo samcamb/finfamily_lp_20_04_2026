@@ -144,6 +144,51 @@ export type Database = {
           },
         ]
       }
+      credit_card_invoice_payments: {
+        Row: {
+          amount_paid: number
+          card_id: string
+          created_at: string
+          created_by_profile_id: string | null
+          household_id: string
+          id: string
+          invoice_month: string
+          paid_at: string
+          source_payment_method_id: string
+          source_payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          transaction_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount_paid?: number
+          card_id: string
+          created_at?: string
+          created_by_profile_id?: string | null
+          household_id: string
+          id?: string
+          invoice_month: string
+          paid_at?: string
+          source_payment_method_id: string
+          source_payment_method_type: Database["public"]["Enums"]["payment_method_type"]
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount_paid?: number
+          card_id?: string
+          created_at?: string
+          created_by_profile_id?: string | null
+          household_id?: string
+          id?: string
+          invoice_month?: string
+          paid_at?: string
+          source_payment_method_id?: string
+          source_payment_method_type?: Database["public"]["Enums"]["payment_method_type"]
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       credit_cards: {
         Row: {
           bank: string | null
