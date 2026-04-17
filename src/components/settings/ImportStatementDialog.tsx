@@ -427,7 +427,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
                             {t.existsAlready && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <Badge className="text-xs whitespace-nowrap bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 border border-yellow-500/40 hover:bg-yellow-500/30">
+                                  <Badge variant="destructive" className="text-xs whitespace-nowrap">
                                     Já existe
                                   </Badge>
                                 </TooltipTrigger>
