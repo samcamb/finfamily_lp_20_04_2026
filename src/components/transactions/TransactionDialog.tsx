@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { renderCategoryIcon } from "@/components/ui/icon-picker";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
@@ -13,7 +14,7 @@ import { Category } from "@/hooks/useCategories";
 import { useAllPaymentMethods } from "@/hooks/usePaymentMethods";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown, CalendarClock } from "lucide-react";
+import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown, CalendarClock, Layers } from "lucide-react";
 import { calculateInvoiceDate } from "@/lib/invoice-utils";
 
 const transactionSchema = z.object({
