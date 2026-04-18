@@ -87,6 +87,10 @@ export function TransactionDialog({
 
   const repeatType = form.watch("repeat_type");
 
+  // Estado: aplicar mudança de categoria a todas as parcelas (default true quando há grupo)
+  const hasInstallmentGroup = !!(transaction && transaction.installment_group_id && (transaction.installment_total || 0) > 1);
+  const [applyToAllInstallments, setApplyToAllInstallments] = useState(true);
+
   useEffect(() => {
     if (transaction) {
       form.reset({
@@ -101,6 +105,7 @@ export function TransactionDialog({
         repeat_type: transaction.installment_total && transaction.installment_total > 1 ? "installment" : "none",
         frequency: "monthly",
       });
+      setApplyToAllInstallments(true);
     } else {
       form.reset({
         amount: 0,
@@ -117,6 +122,9 @@ export function TransactionDialog({
     }
   }, [transaction, form, preselectedPaymentMethod]);
 
+  const watchedCategory = form.watch("category_id");
+  const categoryChanged = hasInstallmentGroup && watchedCategory !== (transaction?.category_id || "");
+
   const handleSubmit = async (data: TransactionFormData) => {
     let paymentMethodType: "bank_account" | "credit_card" | "wallet" | undefined;
 
@@ -125,6 +133,13 @@ export function TransactionDialog({
       else if (cards.some((c) => c.id === data.payment_method_id)) paymentMethodType = "credit_card";
       else if (wallets.some((w) => w.id === data.payment_method_id)) paymentMethodType = "wallet";
     }
+
+    // Se categoria mudou e usuário marcou "aplicar a todas", envia info pro caller
+    const shouldPropagate =
+      hasInstallmentGroup &&
+      applyToAllInstallments &&
+      data.category_id !== (transaction?.category_id || "") &&
+      !!transaction?.installment_group_id;
 
     await onSubmit?.({
       amount: data.amount,
@@ -138,6 +153,12 @@ export function TransactionDialog({
       is_paid: paymentMethodType === 'credit_card' ? false : data.is_paid,
       receipt_url: data.receipt_url || undefined,
       installment_total: data.repeat_type === "installment" ? data.installment_total : undefined,
+      applyToInstallmentGroup: shouldPropagate
+        ? {
+            groupId: transaction!.installment_group_id!,
+            patch: { category_id: data.category_id || null },
+          }
+        : undefined,
     });
   };
 
