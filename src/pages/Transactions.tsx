@@ -252,14 +252,18 @@ export default function Transactions() {
           transaction={editingTransaction}
           categories={categories}
           onSubmit={async (data) => {
+            const { applyToInstallmentGroup, ...txData } = data;
             if (editingTransaction) {
-              await updateTransaction.mutateAsync({ id: editingTransaction.id, ...data });
+              await updateTransaction.mutateAsync({ id: editingTransaction.id, ...txData });
+              if (applyToInstallmentGroup) {
+                await updateInstallmentGroup.mutateAsync(applyToInstallmentGroup);
+              }
             } else {
-              await createTransaction.mutateAsync(data);
+              await createTransaction.mutateAsync(txData);
             }
             handleCloseDialog();
           }}
-          isSubmitting={createTransaction.isPending || updateTransaction.isPending}
+          isSubmitting={createTransaction.isPending || updateTransaction.isPending || updateInstallmentGroup.isPending}
         />
 
         <TransferDialog
