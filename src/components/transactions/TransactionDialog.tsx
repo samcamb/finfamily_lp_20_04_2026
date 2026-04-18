@@ -42,6 +42,7 @@ interface SubmitData {
   is_paid?: boolean;
   receipt_url?: string;
   installment_total?: number;
+  applyToInstallmentGroup?: { groupId: string; patch: Record<string, any> };
 }
 
 interface TransactionDialogProps {
