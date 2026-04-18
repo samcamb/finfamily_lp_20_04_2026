@@ -413,6 +413,27 @@ export function TransactionDialog({
             />
           </div>
 
+          {/* Aplicar mudança de categoria a todas as parcelas da compra */}
+          {categoryChanged && (
+            <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <Checkbox
+                id="apply-to-installments"
+                checked={applyToAllInstallments}
+                onCheckedChange={(v) => setApplyToAllInstallments(v === true)}
+                className="mt-0.5"
+              />
+              <label htmlFor="apply-to-installments" className="flex-1 cursor-pointer text-sm">
+                <span className="flex items-center gap-2 font-medium text-foreground">
+                  <Layers className="h-4 w-4 text-primary" />
+                  Aplicar a todas as {transaction?.installment_total} parcelas desta compra
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  A nova categoria será aplicada em todas as parcelas vinculadas.
+                </span>
+              </label>
+            </div>
+          )}
+
           {/* Repeat type (fixed / installment) */}
           {!transaction && (
             <FormField
