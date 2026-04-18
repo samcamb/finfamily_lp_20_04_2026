@@ -256,6 +256,24 @@ export function useTransactions(filters: TransactionFilters) {
     }
   });
 
+  const updateInstallmentGroup = useMutation({
+    mutationFn: async ({ groupId, patch }: { groupId: string; patch: Partial<Transaction> }) => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .update(patch as any)
+        .eq('installment_group_id', groupId)
+        .select();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+    }
+  });
+
   const deleteTransaction = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -296,6 +314,7 @@ export function useTransactions(filters: TransactionFilters) {
     },
     createTransaction,
     updateTransaction,
+    updateInstallmentGroup,
     deleteTransaction
   };
 }

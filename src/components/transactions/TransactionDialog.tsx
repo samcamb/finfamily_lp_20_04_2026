@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { renderCategoryIcon } from "@/components/ui/icon-picker";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
@@ -13,7 +14,7 @@ import { Category } from "@/hooks/useCategories";
 import { useAllPaymentMethods } from "@/hooks/usePaymentMethods";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown, CalendarClock } from "lucide-react";
+import { Building2, CreditCard, Wallet, Link, ThumbsUp, ThumbsDown, CalendarClock, Layers } from "lucide-react";
 import { calculateInvoiceDate } from "@/lib/invoice-utils";
 
 const transactionSchema = z.object({
@@ -41,6 +42,7 @@ interface SubmitData {
   is_paid?: boolean;
   receipt_url?: string;
   installment_total?: number;
+  applyToInstallmentGroup?: { groupId: string; patch: Record<string, any> };
 }
 
 interface TransactionDialogProps {
@@ -85,6 +87,10 @@ export function TransactionDialog({
 
   const repeatType = form.watch("repeat_type");
 
+  // Estado: aplicar mudança de categoria a todas as parcelas (default true quando há grupo)
+  const hasInstallmentGroup = !!(transaction && transaction.installment_group_id && (transaction.installment_total || 0) > 1);
+  const [applyToAllInstallments, setApplyToAllInstallments] = useState(true);
+
   useEffect(() => {
     if (transaction) {
       form.reset({
@@ -99,6 +105,7 @@ export function TransactionDialog({
         repeat_type: transaction.installment_total && transaction.installment_total > 1 ? "installment" : "none",
         frequency: "monthly",
       });
+      setApplyToAllInstallments(true);
     } else {
       form.reset({
         amount: 0,
@@ -115,6 +122,9 @@ export function TransactionDialog({
     }
   }, [transaction, form, preselectedPaymentMethod]);
 
+  const watchedCategory = form.watch("category_id");
+  const categoryChanged = hasInstallmentGroup && watchedCategory !== (transaction?.category_id || "");
+
   const handleSubmit = async (data: TransactionFormData) => {
     let paymentMethodType: "bank_account" | "credit_card" | "wallet" | undefined;
 
@@ -123,6 +133,13 @@ export function TransactionDialog({
       else if (cards.some((c) => c.id === data.payment_method_id)) paymentMethodType = "credit_card";
       else if (wallets.some((w) => w.id === data.payment_method_id)) paymentMethodType = "wallet";
     }
+
+    // Se categoria mudou e usuário marcou "aplicar a todas", envia info pro caller
+    const shouldPropagate =
+      hasInstallmentGroup &&
+      applyToAllInstallments &&
+      data.category_id !== (transaction?.category_id || "") &&
+      !!transaction?.installment_group_id;
 
     await onSubmit?.({
       amount: data.amount,
@@ -136,6 +153,12 @@ export function TransactionDialog({
       is_paid: paymentMethodType === 'credit_card' ? false : data.is_paid,
       receipt_url: data.receipt_url || undefined,
       installment_total: data.repeat_type === "installment" ? data.installment_total : undefined,
+      applyToInstallmentGroup: shouldPropagate
+        ? {
+            groupId: transaction!.installment_group_id!,
+            patch: { category_id: data.category_id || null },
+          }
+        : undefined,
     });
   };
 
@@ -389,6 +412,27 @@ export function TransactionDialog({
               )}
             />
           </div>
+
+          {/* Aplicar mudança de categoria a todas as parcelas da compra */}
+          {categoryChanged && (
+            <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <Checkbox
+                id="apply-to-installments"
+                checked={applyToAllInstallments}
+                onCheckedChange={(v) => setApplyToAllInstallments(v === true)}
+                className="mt-0.5"
+              />
+              <label htmlFor="apply-to-installments" className="flex-1 cursor-pointer text-sm">
+                <span className="flex items-center gap-2 font-medium text-foreground">
+                  <Layers className="h-4 w-4 text-primary" />
+                  Aplicar a todas as {transaction?.installment_total} parcelas desta compra
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  A nova categoria será aplicada em todas as parcelas vinculadas.
+                </span>
+              </label>
+            </div>
+          )}
 
           {/* Repeat type (fixed / installment) */}
           {!transaction && (

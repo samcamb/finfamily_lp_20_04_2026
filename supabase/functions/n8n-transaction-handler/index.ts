@@ -334,12 +334,21 @@ async function handleCreateTransaction(supabase: any, body: any) {
     const baseDate = new Date(transactionDate);
     const isCard = account.type === "credit_card";
 
+    // Telegram envia o valor TOTAL da compra; dividimos pelas parcelas (server-side, à prova de prompt).
+    // Arredondamos a 2 casas e ajustamos a última parcela com a diferença para evitar perda de centavos.
+    const totalAmount = Math.abs(Number(amount));
+    const baseInstallment = Math.round((totalAmount / parsedInstallments) * 100) / 100;
+    const sumWithoutLast = Math.round(baseInstallment * (parsedInstallments - 1) * 100) / 100;
+    const lastInstallment = Math.round((totalAmount - sumWithoutLast) * 100) / 100;
+
     for (let i = 0; i < parsedInstallments; i++) {
       const iDate = new Date(baseDate);
       iDate.setMonth(iDate.getMonth() + i);
 
+      const installmentAmount = i === parsedInstallments - 1 ? lastInstallment : baseInstallment;
+
       transactions.push({
-        amount: Math.abs(Number(amount)),
+        amount: installmentAmount,
         description,
         date: iDate.toISOString(),
         category_id: categoryId,

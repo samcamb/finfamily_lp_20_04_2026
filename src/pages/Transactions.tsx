@@ -38,7 +38,7 @@ export default function Transactions() {
   const startDate = format(startOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
   const endDate = format(endOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
 
-  const { transactions, isLoading, summary, createTransaction, updateTransaction, deleteTransaction } = useTransactions({
+  const { transactions, isLoading, summary, createTransaction, updateTransaction, updateInstallmentGroup, deleteTransaction } = useTransactions({
     period: 'custom',
     startDate,
     endDate,
@@ -252,14 +252,18 @@ export default function Transactions() {
           transaction={editingTransaction}
           categories={categories}
           onSubmit={async (data) => {
+            const { applyToInstallmentGroup, ...txData } = data;
             if (editingTransaction) {
-              await updateTransaction.mutateAsync({ id: editingTransaction.id, ...data });
+              await updateTransaction.mutateAsync({ id: editingTransaction.id, ...txData });
+              if (applyToInstallmentGroup) {
+                await updateInstallmentGroup.mutateAsync(applyToInstallmentGroup);
+              }
             } else {
-              await createTransaction.mutateAsync(data);
+              await createTransaction.mutateAsync(txData);
             }
             handleCloseDialog();
           }}
-          isSubmitting={createTransaction.isPending || updateTransaction.isPending}
+          isSubmitting={createTransaction.isPending || updateTransaction.isPending || updateInstallmentGroup.isPending}
         />
 
         <TransferDialog
