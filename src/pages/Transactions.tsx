@@ -38,7 +38,7 @@ export default function Transactions() {
   const startDate = format(startOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
   const endDate = format(endOfMonth(new Date(selectedMonth.year, selectedMonth.month)), 'yyyy-MM-dd');
 
-  const { transactions, isLoading, summary, createTransaction, updateTransaction, deleteTransaction } = useTransactions({
+  const { transactions, isLoading, summary, createTransaction, updateTransaction, updateInstallmentGroup, deleteTransaction } = useTransactions({
     period: 'custom',
     startDate,
     endDate,
