@@ -134,8 +134,8 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       const issues: string[] = [];
       arr.forEach((t: any, i: number) => {
         if (!t || typeof t !== 'object') return issues.push(`Linha ${i + 1}: item inválido`);
-        if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount <= 0)
-          issues.push(`Linha ${i + 1}: amount precisa ser número > 0`);
+        if (typeof t.amount !== 'number' || !isFinite(t.amount) || t.amount === 0)
+          issues.push(`Linha ${i + 1}: amount precisa ser número diferente de 0`);
         if (!t.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.date)))
           issues.push(`Linha ${i + 1}: date precisa ser "YYYY-MM-DD"`);
         if (!['income', 'expense', 'transfer'].includes(t.type))
@@ -144,6 +144,20 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       if (issues.length > 0) {
         throw new Error(issues.slice(0, 5).join(' | ') + (issues.length > 5 ? ` (+${issues.length - 5} outros)` : ''));
       }
+      // Defesa em profundidade: linha negativa em despesa = estorno → vira receita com valor positivo
+      arr = arr.map((t: any) => {
+        if (typeof t.amount === 'number' && t.amount < 0 && t.type === 'expense') {
+          const desc = String(t.description || '').trim();
+          return {
+            ...t,
+            amount: Math.abs(t.amount),
+            type: 'income',
+            description: desc.toLowerCase().startsWith('estorno') ? desc : `Estorno - ${desc}`,
+          };
+        }
+        // Garante valor sempre positivo para qualquer outro caso
+        return { ...t, amount: Math.abs(t.amount) };
+      });
       payload.preParsedJson = arr;
 
       const { data, error } = await supabase.functions.invoke('import-statement', {
