@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { useCategories } from '@/hooks/useCategories';
 import { useToast } from '@/hooks/use-toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -95,6 +96,7 @@ const isSimilarDescription = (a: string, b: string) => {
 
 export function ImportStatementDialog({ open, onOpenChange, accountType, accountId, accountName }: Props) {
   const { profile, session } = useAuth();
+  const { effectiveHouseholdId, effectiveProfileId, actedByAdminId } = useEffectiveHousehold();
   const { categories, createCategory } = useCategories();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -198,13 +200,13 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
 
       // Anti-duplicata: busca transações existentes do household com mesmo valor + data
       let dupCount = 0;
-      if (profile?.household_id) {
+      if (effectiveHouseholdId) {
         const uniqueAmounts = Array.from(new Set(txs.map((t) => t.amount)));
         const uniqueDates = Array.from(new Set(txs.map((t) => t.date)));
         const { data: existing, error: existErr } = await supabase
           .from('transactions')
           .select('date, amount, description')
-          .eq('household_id', profile.household_id)
+          .eq('household_id', effectiveHouseholdId)
           .in('amount', uniqueAmounts)
           .in('date', uniqueDates);
 
@@ -269,7 +271,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
   };
 
   const handleImport = async () => {
-    if (!profile?.household_id) return;
+    if (!effectiveHouseholdId) return;
     const selected = parsed.filter((t) => t.selected);
     if (selected.length === 0) {
       toast({ title: 'Selecione ao menos uma transação', variant: 'destructive' });
@@ -321,8 +323,9 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
             const baseDesc = t.description.replace(/\s*\(?\d{1,2}\s*\/\s*\d{1,2}\)?\s*$/i, '').trim();
             const desc = `${baseDesc} (${parcelaNumero}/${total})`;
             rows.push({
-              household_id: profile.household_id,
-              created_by_profile_id: profile.id,
+              household_id: effectiveHouseholdId,
+              created_by_profile_id: effectiveProfileId ?? profile?.id ?? null,
+              acted_by_admin_id: actedByAdminId,
               payment_method_id: accountId,
               payment_method_type: pmType,
               category_id: categoryId,
@@ -339,8 +342,9 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         } else {
           const installmentNumber = total ? current : null;
           rows.push({
-            household_id: profile.household_id,
-            created_by_profile_id: profile.id,
+            household_id: effectiveHouseholdId,
+            created_by_profile_id: effectiveProfileId ?? profile?.id ?? null,
+            acted_by_admin_id: actedByAdminId,
             payment_method_id: accountId,
             payment_method_type: pmType,
             category_id: categoryId,

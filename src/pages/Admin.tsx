@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useImpersonation } from '@/contexts/ImpersonationContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -10,10 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft, Copy, Mail, UserPlus, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft, Copy, Mail, UserPlus, Eye, EyeOff, LogIn } from 'lucide-react';
 import finFamilyLogo from '@/assets/FinFamily_logo_horizontal.png';
-
-const ADMIN_EMAIL = 'samucambui@gmail.com';
 
 interface AdminUser {
   id: string;
@@ -42,10 +41,11 @@ interface AdminRole {
 }
 
 export default function Admin() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, isSuperAdmin } = useAuth();
+  const { enter: enterImpersonation } = useImpersonation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  
+
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [profiles, setProfiles] = useState<AdminProfile[]>([]);
@@ -71,10 +71,10 @@ export default function Admin() {
   const [createdUser, setCreatedUser] = useState<{ email: string; password: string } | null>(null);
 
   useEffect(() => {
-    if (!authLoading && (!user || user.email !== ADMIN_EMAIL)) {
+    if (!authLoading && (!user || !isSuperAdmin)) {
       navigate('/dashboard');
     }
-  }, [user, authLoading, navigate]);
+  }, [user, isSuperAdmin, authLoading, navigate]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -95,10 +95,16 @@ export default function Admin() {
   };
 
   useEffect(() => {
-    if (user?.email === ADMIN_EMAIL) {
+    if (isSuperAdmin) {
       fetchData();
     }
-  }, [user]);
+  }, [isSuperAdmin]);
+
+  const handleImpersonate = (h: AdminHousehold) => {
+    enterImpersonation(h.id, h.name);
+    toast({ title: `Entrando como Personal Banker em ${h.name}` });
+    navigate('/dashboard');
+  };
 
   const toggleAuthorization = async (householdId: string, currentValue: boolean) => {
     try {
@@ -225,7 +231,7 @@ export default function Admin() {
   };
   const getMembersCount = (householdId: string) => profiles.filter(p => p.household_id === householdId).length;
 
-  if (authLoading || (user?.email !== ADMIN_EMAIL)) {
+  if (authLoading || !isSuperAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#0a1120]">
         <Loader2 className="h-8 w-8 animate-spin text-[#d4af50]" />
@@ -412,15 +418,27 @@ export default function Admin() {
                           {new Date(h.created_at).toLocaleDateString('pt-BR')}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => toggleAuthorization(h.id, h.is_authorized)}
-                            className={h.is_authorized ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10' : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'}
-                          >
-                            {h.is_authorized ? <X className="h-4 w-4 mr-1" /> : <Check className="h-4 w-4 mr-1" />}
-                            {h.is_authorized ? 'Bloquear' : 'Autorizar'}
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleImpersonate(h)}
+                              className="text-[#d4af50] hover:text-[#e0c068] hover:bg-[#d4af50]/10"
+                              title="Entrar como Personal Banker"
+                            >
+                              <LogIn className="h-4 w-4 mr-1" />
+                              Entrar como
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => toggleAuthorization(h.id, h.is_authorized)}
+                              className={h.is_authorized ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10' : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'}
+                            >
+                              {h.is_authorized ? <X className="h-4 w-4 mr-1" /> : <Check className="h-4 w-4 mr-1" />}
+                              {h.is_authorized ? 'Bloquear' : 'Autorizar'}
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

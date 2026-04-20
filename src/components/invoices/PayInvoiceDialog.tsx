@@ -9,6 +9,7 @@ import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
 import { useAccountBalances } from '@/hooks/useAccountBalances';
 import { useCategories } from '@/hooks/useCategories';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -43,6 +44,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   const { balanceMap } = useAccountBalances();
   const { categories } = useCategories();
   const { profile } = useAuth();
+  const { effectiveHouseholdId, effectiveProfileId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const remaining = invoice ? Math.max(0, invoice.total - (invoice.paidAmount || 0)) : 0;
@@ -61,7 +63,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!invoice || !sourceId || !profile?.household_id || !profile?.id) return;
+    if (!invoice || !sourceId || !effectiveHouseholdId) return;
 
     setIsSubmitting(true);
     try {
@@ -77,7 +79,8 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
             name: 'Pagamento Fatura',
             type: 'expense',
             icon: 'credit-card',
-            household_id: profile.household_id,
+            household_id: effectiveHouseholdId,
+            acted_by_admin_id: actedByAdminId,
           })
           .select()
           .single();
@@ -96,8 +99,9 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
           description: `Pagamento Fatura ${invoice.cardName} - ${invoice.periodLabel}`,
           date: txDate,
           category_id: paymentCategory?.id,
-          household_id: profile.household_id,
-          created_by_profile_id: profile.id,
+          household_id: effectiveHouseholdId,
+          created_by_profile_id: effectiveProfileId ?? profile?.id ?? null,
+          acted_by_admin_id: actedByAdminId,
           payment_method_id: sourceId,
           payment_method_type: sourceType,
           is_paid: true,
@@ -122,8 +126,9 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
           source_payment_method_id: sourceId,
           source_payment_method_type: sourceType,
           transaction_id: insertedTx?.id,
-          household_id: profile.household_id,
-          created_by_profile_id: profile.id,
+          household_id: effectiveHouseholdId,
+          created_by_profile_id: effectiveProfileId ?? profile?.id ?? null,
+          acted_by_admin_id: actedByAdminId,
         });
 
       if (paymentError) throw paymentError;
