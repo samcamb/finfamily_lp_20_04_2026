@@ -408,10 +408,10 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
                   A conta/cartão de destino é definida pelo botão "Importar" — <strong>não envie <code>accountName</code> no JSON</strong>.
                 </div>
                 <div>
-                  <strong>Campos por item:</strong> <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>, <code>installment_total</code>, <code>installment_number</code> (parcela atual).
+                  <strong>Campos por item:</strong> <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD da compra original), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>, <code>installment_total</code>, <code>installment_number</code> (parcela atual exibida na fatura).
                 </div>
                 <div>
-                  <strong>Cartão de crédito:</strong> em parcelados, gere uma linha por parcela (atual + futuras), com <code>date</code> = vencimento da fatura daquela parcela.
+                  <strong>Cartão parcelado:</strong> envie <strong>UMA linha por compra</strong> com <code>installment_number</code> = parcela atual e <code>installment_total</code> = total. O sistema gera automaticamente as parcelas restantes (atual em diante) — não envie linhas separadas para cada mês.
                 </div>
                 <div>
                   <strong>Anti-duplicata:</strong> antes de importar, o sistema confere valor + data + descrição similar e desmarca automaticamente o que já existe.
@@ -419,7 +419,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
               </AlertDescription>
             </Alert>
             <Textarea
-              placeholder='[{"amount": 250.00, "description": "Curso XPTO (03/12)", "categoryName": "Lazer", "type": "expense", "date": "2026-04-03", "installment_total": 12, "installment_number": 3, "is_paid": false}]'
+              placeholder='[{"amount": 250.00, "description": "Curso XPTO", "categoryName": "Lazer", "type": "expense", "date": "2026-04-03", "installment_total": 12, "installment_number": 3, "is_paid": false}]'
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               rows={14}
