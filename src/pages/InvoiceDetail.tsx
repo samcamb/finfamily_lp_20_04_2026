@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,9 +34,23 @@ import { PersonalBankerBadge } from '@/components/PersonalBankerBadge';
 export default function InvoiceDetail() {
   const { cardId } = useParams<{ cardId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
-  const [monthOffset, setMonthOffset] = useState(0);
+
+  // Read ?month=YYYY-MM and compute initial offset relative to current month.
+  // When absent, default to current month (offset 0). Arrows still work normally.
+  const initialMonthOffset = useMemo(() => {
+    const monthParam = searchParams.get('month');
+    if (!monthParam) return 0;
+    const m = /^(\d{4})-(\d{2})$/.exec(monthParam);
+    if (!m) return 0;
+    const targetYear = parseInt(m[1], 10);
+    const targetMonth = parseInt(m[2], 10) - 1; // 0-indexed
+    const today = new Date();
+    return (targetYear - today.getFullYear()) * 12 + (targetMonth - today.getMonth());
+  }, [searchParams]);
+  const [monthOffset, setMonthOffset] = useState(initialMonthOffset);
   const { invoices, isLoading } = useCreditCardInvoices(monthOffset);
   const { cards } = useCreditCards();
   const { categories } = useCategories();
