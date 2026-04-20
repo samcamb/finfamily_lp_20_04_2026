@@ -3,7 +3,9 @@ import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/s
 import { AppSidebar } from './AppSidebar';
 import { MobileNav } from './MobileNav';
 import { TelegramAlert } from '@/components/TelegramAlert';
+import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner';
 import { useAuth } from '@/contexts/AuthContext';
+import { useImpersonation } from '@/contexts/ImpersonationContext';
 import { useHousehold } from '@/hooks/useHousehold';
 import { Navigate } from 'react-router-dom';
 import { Loader2, AlertTriangle } from 'lucide-react';
@@ -17,6 +19,7 @@ interface AppLayoutProps {
 export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
   const { user, isLoading, profile } = useAuth();
   const { household } = useHousehold();
+  const { isImpersonating } = useImpersonation();
 
   if (isLoading || (user && profile === null)) {
     return (
@@ -31,7 +34,8 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
   }
 
   // If user has no household, redirect to onboarding
-  if (profile && !profile.household_id) {
+  // Skip this check when super-admin is impersonating another household
+  if (profile && !profile.household_id && !isImpersonating) {
     return <Navigate to="/onboarding" replace />;
   }
 
@@ -48,7 +52,8 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
       <div className="min-h-screen flex w-full">
         <AppSidebar />
         <SidebarInset className="flex-1">
-          {trialExpired && (
+          <ImpersonationBanner />
+          {!isImpersonating && trialExpired && (
             <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center space-y-4 shadow-xl">
                 <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
@@ -67,7 +72,7 @@ export function AppLayout({ children, onAddTransaction }: AppLayoutProps) {
               </div>
             </div>
           )}
-          {trialDaysLeft > 0 && (
+          {!isImpersonating && trialDaysLeft > 0 && (
             <div className="bg-accent/50 border-b border-border px-4 py-2 text-center text-sm text-muted-foreground">
               Teste gratuito: <span className="font-semibold text-foreground">{trialDaysLeft} {trialDaysLeft === 1 ? 'dia restante' : 'dias restantes'}</span>
             </div>

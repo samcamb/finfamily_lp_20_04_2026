@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import Landing from "./pages/Landing";
 import Auth from "./pages/Auth";
@@ -28,6 +29,7 @@ const App = () => (
   <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <ImpersonationProvider>
         <TooltipProvider>
           <Toaster />
           <Sonner />
@@ -52,6 +54,7 @@ const App = () => (
             </Routes>
           </BrowserRouter>
         </TooltipProvider>
+        </ImpersonationProvider>
       </AuthProvider>
     </QueryClientProvider>
   </ThemeProvider>
