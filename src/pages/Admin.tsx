@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useImpersonation } from '@/contexts/ImpersonationContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -10,10 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft, Copy, Mail, UserPlus, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Shield, Users, Plus, Check, X, ArrowLeft, Copy, Mail, UserPlus, Eye, EyeOff, LogIn } from 'lucide-react';
 import finFamilyLogo from '@/assets/FinFamily_logo_horizontal.png';
-
-const ADMIN_EMAIL = 'samucambui@gmail.com';
 
 interface AdminUser {
   id: string;
@@ -42,10 +41,11 @@ interface AdminRole {
 }
 
 export default function Admin() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, isSuperAdmin } = useAuth();
+  const { enter: enterImpersonation } = useImpersonation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  
+
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [profiles, setProfiles] = useState<AdminProfile[]>([]);
