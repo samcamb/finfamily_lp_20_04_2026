@@ -27,6 +27,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { EditInvoicePaymentDialog } from '@/components/invoices/EditInvoicePaymentDialog';
+import { formatBRL } from '@/lib/currency';
 
 export default function InvoiceDetail() {
   const { cardId } = useParams<{ cardId: string }>();
@@ -47,6 +49,8 @@ export default function InvoiceDetail() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [addingPurchase, setAddingPurchase] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [editingPayment, setEditingPayment] = useState<{ id: string; amount: number; paid_at: string; transaction_id?: string | null } | null>(null);
+  const [deletePaymentId, setDeletePaymentId] = useState<{ id: string; transactionId: string | null } | null>(null);
 
   const card = cards.find(c => c.id === cardId);
   const invoice = invoices.find(inv => inv.cardId === cardId);
