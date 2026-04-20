@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { Database } from '@/integrations/supabase/types';
 
 type AppRole = Database['public']['Enums']['app_role'];
@@ -14,12 +14,12 @@ export interface Member {
 }
 
 export function useMembers() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
 
   const { data: members = [], isLoading, error } = useQuery({
-    queryKey: ['members', profile?.household_id],
+    queryKey: ['members', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('profiles')
@@ -29,11 +29,10 @@ export function useMembers() {
           avatar_url,
           telegram_chat_id
         `)
-        .eq('household_id', profile.household_id);
+        .eq('household_id', effectiveHouseholdId);
       
       if (error) throw error;
       
-      // Fetch roles for each member
       const memberIds = data.map(m => m.id);
       const { data: roles } = await supabase
         .from('user_roles')
@@ -47,7 +46,7 @@ export function useMembers() {
         role: rolesMap.get(m.id) || 'member'
       })) as Member[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   return {

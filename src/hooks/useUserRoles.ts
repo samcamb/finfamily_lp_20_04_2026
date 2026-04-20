@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { Database } from '@/integrations/supabase/types';
 
 type AppRole = Database['public']['Enums']['app_role'];
@@ -13,26 +14,24 @@ export interface UserRole {
 }
 
 export function useUserRoles() {
-  const { profile, user } = useAuth();
+  const { user } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
-  // Fetch roles for all members in household
   const { data: memberRoles = [], isLoading } = useQuery({
-    queryKey: ['member-roles', profile?.household_id],
+    queryKey: ['member-roles', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
-      // First get all profile ids in household
       const { data: profiles, error: profilesError } = await supabase
         .from('profiles')
         .select('id')
-        .eq('household_id', profile.household_id);
+        .eq('household_id', effectiveHouseholdId);
       
       if (profilesError) throw profilesError;
       
       const profileIds = profiles.map(p => p.id);
       
-      // Then get roles for those profiles
       const { data, error } = await supabase
         .from('user_roles')
         .select('*')
@@ -41,13 +40,11 @@ export function useUserRoles() {
       if (error) throw error;
       return data as UserRole[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
-  // Update user role - now with UNIQUE(user_id), we can use simple upsert
   const updateRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: AppRole }) => {
-      // Delete existing role first, then insert new one
       await supabase
         .from('user_roles')
         .delete()
@@ -66,7 +63,6 @@ export function useUserRoles() {
     }
   });
 
-  // Get role for a specific user
   const getRoleForUser = (userId: string): AppRole | null => {
     const role = memberRoles.find(r => r.user_id === userId);
     return role?.role || null;

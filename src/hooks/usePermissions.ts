@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { Database } from '@/integrations/supabase/types';
 
 type PaymentMethodType = Database['public']['Enums']['payment_method_type'];
@@ -34,7 +35,8 @@ export interface UpdatePermissionData {
 }
 
 export function usePermissions() {
-  const { profile, user } = useAuth();
+  const { user } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId, isImpersonating } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   // Fetch user's roles
@@ -54,27 +56,27 @@ export function usePermissions() {
     enabled: !!user?.id
   });
 
-  // Check role helpers
+  // Check role helpers — when impersonating, super-admin acts as parent
   const isAdmin = userRoles.includes('admin');
-  const isParent = userRoles.includes('parent') || isAdmin;
-  const isChild = userRoles.includes('child');
+  const isParent = userRoles.includes('parent') || isAdmin || isImpersonating;
+  const isChild = userRoles.includes('child') && !isImpersonating;
   const isParentOrAdmin = isAdmin || isParent;
 
   // Fetch all permissions for the household (for admins/parents)
   const { data: householdPermissions = [], isLoading: isLoadingPermissions } = useQuery({
-    queryKey: ['household-permissions', profile?.household_id],
+    queryKey: ['household-permissions', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('payment_method_permissions')
         .select('*')
-        .eq('household_id', profile.household_id);
+        .eq('household_id', effectiveHouseholdId);
       
       if (error) throw error;
       return data as Permission[];
     },
-    enabled: !!profile?.household_id && isParentOrAdmin
+    enabled: !!effectiveHouseholdId && isParentOrAdmin
   });
 
   // Fetch own permissions (for children)
@@ -96,22 +98,22 @@ export function usePermissions() {
 
   const permissions = isParentOrAdmin ? householdPermissions : myPermissions;
 
-  // Create permission
   const createPermission = useMutation({
     mutationFn: async (data: CreatePermissionData) => {
-      if (!profile?.household_id || !user?.id) throw new Error('Not authenticated');
+      if (!effectiveHouseholdId || !user?.id) throw new Error('Not authenticated');
       
       const { error } = await supabase
         .from('payment_method_permissions')
         .insert({
-          household_id: profile.household_id,
+          household_id: effectiveHouseholdId,
           user_id: data.user_id,
           payment_method_type: data.payment_method_type,
           payment_method_id: data.payment_method_id,
           can_view: data.can_view ?? true,
           can_transact: data.can_transact ?? false,
-          granted_by: user.id
-        });
+          granted_by: user.id,
+          acted_by_admin_id: actedByAdminId,
+        } as any);
       
       if (error) throw error;
     },
@@ -121,15 +123,16 @@ export function usePermissions() {
     }
   });
 
-  // Update permission
   const updatePermission = useMutation({
     mutationFn: async (data: UpdatePermissionData) => {
+      const patch: any = {
+        can_view: data.can_view,
+        can_transact: data.can_transact,
+      };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { error } = await supabase
         .from('payment_method_permissions')
-        .update({
-          can_view: data.can_view,
-          can_transact: data.can_transact
-        })
+        .update(patch)
         .eq('id', data.id);
       
       if (error) throw error;
@@ -140,7 +143,6 @@ export function usePermissions() {
     }
   });
 
-  // Delete permission
   const deletePermission = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -156,29 +158,22 @@ export function usePermissions() {
     }
   });
 
-  // Helper function to check if current user can view a payment method
-  // For wallets, also consider owner_id (children automatically see their own wallets)
   const canViewPaymentMethod = (type: PaymentMethodType, id: string, ownerId?: string | null): boolean => {
     if (isParentOrAdmin) return true;
-    // If this is a wallet owned by the current user, they can view it
     if (type === 'wallet' && ownerId && user?.id && ownerId === user.id) return true;
     return permissions.some(
       p => p.payment_method_type === type && p.payment_method_id === id && p.can_view
     );
   };
 
-  // Helper function to check if current user can transact on a payment method
-  // For wallets, also consider owner_id (children can transact on their own wallets)
   const canTransactPaymentMethod = (type: PaymentMethodType, id: string, ownerId?: string | null): boolean => {
     if (isParentOrAdmin) return true;
-    // If this is a wallet owned by the current user, they can transact on it
     if (type === 'wallet' && ownerId && user?.id && ownerId === user.id) return true;
     return permissions.some(
       p => p.payment_method_type === type && p.payment_method_id === id && p.can_transact
     );
   };
 
-  // Get permissions for a specific user
   const getPermissionsForUser = (userId: string) => {
     return permissions.filter(p => p.user_id === userId);
   };
