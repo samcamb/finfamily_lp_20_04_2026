@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatBRL } from '@/lib/currency';
@@ -43,6 +44,7 @@ interface TransactionListProps {
 export function TransactionList({ transactions, isLoading, onEdit, onDelete, onTogglePaid, onDuplicate, onChangeCategory, categories = [], sortField, sortDirection, onSort }: TransactionListProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { accounts, cards, wallets } = useAllPaymentMethods();
+  const navigate = useNavigate();
 
   const getPaymentMethodName = (transaction: Transaction) => {
     if (!transaction.payment_method_id || !transaction.payment_method_type) return null;
@@ -131,7 +133,10 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                 const hideActions = isInvoice;
                 const handleRowClick = () => {
                   if (isInvoice && invoiceCardId) {
-                    window.location.href = `/invoices/${invoiceCardId}`;
+                    // invoice_date is the due date (YYYY-MM-DD); pass YYYY-MM as target month
+                    const targetMonth = transaction.date ? transaction.date.slice(0, 7) : '';
+                    const qs = targetMonth ? `?month=${targetMonth}` : '';
+                    navigate(`/invoices/${invoiceCardId}${qs}`);
                   } else if (!hideActions) {
                     onEdit(transaction);
                   }
