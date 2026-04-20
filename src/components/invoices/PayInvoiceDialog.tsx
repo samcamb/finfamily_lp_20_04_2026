@@ -177,19 +177,9 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
 
           <div className="space-y-2">
             <Label>Valor do Pagamento</Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-              <Input
-                type="number"
-                step="0.01"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="pl-10"
-                required
-              />
-            </div>
+            <CurrencyInput value={amount} onChange={setAmount} />
             <p className="text-xs text-muted-foreground">
-              Restante a pagar: R$ {remaining.toFixed(2)}
+              Restante a pagar: {formatBRL(remaining)}
             </p>
           </div>
 
