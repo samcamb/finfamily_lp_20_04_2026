@@ -114,6 +114,7 @@ export default function InvoiceDetail() {
     await updateTransaction.mutateAsync({ id: txId, category_id: categoryId } as any);
     queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+    queryClient.invalidateQueries({ queryKey: ['all-transactions'] });
     toast.success('Categoria atualizada');
   };
 
@@ -134,6 +135,7 @@ export default function InvoiceDetail() {
     await deleteTransaction.mutateAsync(id);
     queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+    queryClient.invalidateQueries({ queryKey: ['all-transactions'] });
     toast.success('Lançamento excluído');
   };
 
@@ -153,12 +155,25 @@ export default function InvoiceDetail() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: ['account-balances'] });
       queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+      queryClient.invalidateQueries({ queryKey: ['all-transactions'] });
       toast.success('Pagamento excluído');
     } catch (e: any) {
       console.error('Delete payment error:', e);
       toast.error('Erro ao excluir pagamento');
     }
   };
+
+  // Separar despesas e estornos para mostrar no resumo
+  const { totalExpenses, totalEstornos } = useMemo(() => {
+    let exp = 0;
+    let est = 0;
+    invoice?.transactions.forEach((t) => {
+      const isIncome = t.category?.type === 'income';
+      if (isIncome) est += Number(t.amount);
+      else exp += Number(t.amount);
+    });
+    return { totalExpenses: exp, totalEstornos: est };
+  }, [invoice]);
 
   return (
     <AppLayout>
@@ -264,6 +279,16 @@ export default function InvoiceDetail() {
                     <p className="text-2xl font-bold text-destructive">
                       {formatBRL(invoice.total)}
                     </p>
+                    {totalEstornos > 0 && (
+                      <div className="text-xs mt-1 space-y-0.5">
+                        <p className="text-muted-foreground">
+                          Despesas: <span className="font-medium text-foreground">{formatBRL(totalExpenses)}</span>
+                        </p>
+                        <p className="text-muted-foreground">
+                          Estornos: <span className="font-medium text-success">−{formatBRL(totalEstornos)}</span>
+                        </p>
+                      </div>
+                    )}
                     {invoice.paidAmount > 0 && !invoice.isPaid && (
                       <p className="text-xs text-muted-foreground mt-1">
                         Pago {formatBRL(invoice.paidAmount)} • Restam {formatBRL(Math.max(0, invoice.total - invoice.paidAmount))}
@@ -361,12 +386,19 @@ export default function InvoiceDetail() {
                 </div>
                 {invoice.transactions.length > 0 ? (
                   <div className="divide-y">
-                    {invoice.transactions.map((t) => (
+                    {invoice.transactions.map((t) => {
+                      const isEstorno = t.category?.type === 'income';
+                      return (
                       <div key={t.id} className="flex items-start justify-between gap-3 p-4">
                         <div className="flex-1 min-w-0 space-y-1.5">
                           {/* Title row */}
                           <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-medium text-sm">{t.description || 'Sem descrição'}</p>
+                            {isEstorno && (
+                              <Badge className="text-[10px] font-normal px-1.5 py-0 bg-success/15 text-success hover:bg-success/15 border-success/30">
+                                Estorno
+                              </Badge>
+                            )}
                             {t.profile?.first_name && (
                               <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0">
                                 {t.profile.first_name}
@@ -385,15 +417,14 @@ export default function InvoiceDetail() {
                               current={t.category as any}
                               categories={categories}
                               onChange={(catId) => handleChangeCategory(t.id, catId)}
-                              restrictType="expense"
                             />
                             <span>•</span>
                             <span>{format(new Date(t.date + 'T00:00:00'), 'dd/MM/yyyy')}</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-semibold text-sm text-destructive">
-                            R$ {Number(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          <span className={`font-semibold text-sm ${isEstorno ? 'text-success' : 'text-destructive'}`}>
+                            {isEstorno ? '−' : ''}{formatBRL(Number(t.amount))}
                           </span>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -418,7 +449,8 @@ export default function InvoiceDetail() {
                           </DropdownMenu>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-center text-muted-foreground py-8">Nenhum lançamento nesta fatura</p>

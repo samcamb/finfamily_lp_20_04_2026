@@ -51,6 +51,8 @@ export interface CreditCardInvoice {
   }[];
   total: number;
   paidAmount: number;
+  /** total - paidAmount, never negative */
+  remaining: number;
   isPaid: boolean;
   isOpen: boolean;
   payments: InvoicePayment[];
@@ -132,6 +134,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
         }));
 
         const paidAmount = payments.reduce((s, p) => s + p.amount, 0);
+        const remaining = Math.max(0, total - paidAmount);
         const isPaid = total > 0 && paidAmount >= total - 0.01;
 
         // Determine the actual due date
@@ -169,6 +172,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           })) as any,
           total,
           paidAmount,
+          remaining,
           isPaid,
           isOpen,
           payments,
