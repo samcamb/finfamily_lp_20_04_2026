@@ -12,6 +12,7 @@ export interface InvoicePayment {
   source_payment_method_id: string;
   source_payment_method_type: 'bank_account' | 'wallet' | 'credit_card';
   source_name: string;
+  transaction_id: string | null;
 }
 
 export interface CreditCardInvoice {
@@ -114,7 +115,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
         // Fetch payments for this card + invoice month
         const { data: paymentsRaw } = await supabase
           .from('credit_card_invoice_payments')
-          .select('id, amount_paid, paid_at, source_payment_method_id, source_payment_method_type')
+          .select('id, amount_paid, paid_at, source_payment_method_id, source_payment_method_type, transaction_id')
           .eq('household_id', profile.household_id)
           .eq('card_id', card.id)
           .eq('invoice_month', invoiceMonthKey)
@@ -127,6 +128,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           source_payment_method_id: p.source_payment_method_id,
           source_payment_method_type: p.source_payment_method_type as any,
           source_name: resolveSourceName(p.source_payment_method_id, p.source_payment_method_type),
+          transaction_id: p.transaction_id,
         }));
 
         const paidAmount = payments.reduce((s, p) => s + p.amount, 0);
