@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -213,9 +214,12 @@ export function TransactionDialog({
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valor (R$)</FormLabel>
+                  <FormLabel>Valor</FormLabel>
                   <FormControl>
-                    <Input type="number" step="0.01" min="0" placeholder="0.00" inputMode="decimal" {...field} />
+                    <CurrencyInput
+                      value={field.value}
+                      onChange={field.onChange}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -434,7 +438,9 @@ export function TransactionDialog({
             </div>
           )}
 
-          {/* Repeat type (fixed / installment) */}
+          {/* Repeat type (fixed / installment) — hidden in edit mode for installments
+              (changing parcelamento on an existing parcel doesn't make sense; use the
+               "apply to all" checkbox instead). */}
           {!transaction && (
             <FormField
               control={form.control}
