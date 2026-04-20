@@ -12,6 +12,7 @@ import { useCategories } from "@/hooks/useCategories";
 import { startOfMonth, endOfMonth, format } from "date-fns";
 import { Building2, CreditCard, Wallet, ChevronRight } from "lucide-react";
 import { useAccountBalances } from "@/hooks/useAccountBalances";
+import { formatBRL } from "@/lib/currency";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function Dashboard() {
                 <Building2 className="h-4 w-4 text-primary" />
                 Minhas Contas
               </CardTitle>
-              <span className="text-lg font-bold text-primary">R$ {totalBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+              <span className="text-lg font-bold text-primary">{formatBRL(totalBalance)}</span>
             </div>
           </CardHeader>
           <CardContent className="space-y-1 pt-0">
@@ -84,7 +85,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`font-semibold text-sm ${getBalance(acc.id, Number(acc.balance || 0)) >= 0 ? 'text-success' : 'text-destructive'}`}>
-                    R$ {getBalance(acc.id, Number(acc.balance || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    {formatBRL(getBalance(acc.id, Number(acc.balance || 0)))}
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>
@@ -104,7 +105,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`font-semibold text-sm ${getBalance(w.id, Number(w.balance || 0)) >= 0 ? 'text-success' : 'text-destructive'}`}>
-                    R$ {getBalance(w.id, Number(w.balance || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    {formatBRL(getBalance(w.id, Number(w.balance || 0)))}
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>
@@ -124,7 +125,7 @@ export default function Dashboard() {
                 <CreditCard className="h-4 w-4 text-warning" />
                 Meus Cartões
               </CardTitle>
-              <span className="text-lg font-bold text-destructive">R$ {totalInvoices.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+              <span className="text-lg font-bold text-destructive">{formatBRL(totalInvoices)}</span>
             </div>
           </CardHeader>
           <CardContent className="space-y-1 pt-0">
@@ -147,7 +148,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm text-destructive">
-                    R$ {inv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    {formatBRL(inv.total)}
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>
