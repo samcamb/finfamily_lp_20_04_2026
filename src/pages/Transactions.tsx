@@ -1,10 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useTransactions, Transaction } from '@/hooks/useTransactions';
 import { useCategories } from '@/hooks/useCategories';
 import { useMembers } from '@/hooks/useMembers';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
+import { useAuth } from '@/contexts/AuthContext';
 import { TransactionFilters } from '@/components/transactions/TransactionFilters';
 import { TransactionList } from '@/components/transactions/TransactionList';
 import { TransactionDialog } from '@/components/transactions/TransactionDialog';
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, ArrowRightLeft } from 'lucide-react';
 import { startOfMonth, endOfMonth, format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { formatBRL, formatBRLCompact } from '@/lib/currency';
 
 export default function Transactions() {
@@ -50,7 +51,27 @@ export default function Transactions() {
   const { categories } = useCategories();
   const { members } = useMembers();
   const { accounts, cards, wallets } = useAllPaymentMethods();
+  const { profile } = useAuth();
   const queryClient = useQueryClient();
+
+  // Buscar pagamentos de fatura do mês atual para abater do total da fatura virtual
+  const { data: invoicePaymentsByKey = {} } = useQuery({
+    queryKey: ['invoice-payments-month', profile?.household_id, selectedMonth.year, selectedMonth.month],
+    enabled: !!profile?.household_id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('credit_card_invoice_payments')
+        .select('card_id, invoice_month, amount_paid')
+        .eq('household_id', profile!.household_id!);
+      const map: Record<string, number> = {};
+      (data || []).forEach((p: any) => {
+        // chave = cardId__invoice_month-de-vencimento (mês do dia 1)
+        const k = `${p.card_id}__${p.invoice_month}`;
+        map[k] = (map[k] || 0) + Number(p.amount_paid);
+      });
+      return map;
+    },
+  });
 
   // Consolidate credit card transactions per (cardId + invoice_date) into a single virtual entry
   const consolidatedTransactions = useMemo(() => {
@@ -76,14 +97,27 @@ export default function Transactions() {
         const isIncome = i.category?.type === 'income';
         return sum + (isIncome ? -Number(i.amount) : Number(i.amount));
       }, 0);
+
+      // Pagamentos já feitos para essa fatura (mesmo mês de vencimento)
+      const invoiceMonthKey = first.invoice_date ? first.invoice_date.slice(0, 7) + '-01' : '';
+      const paymentKey = `${first.payment_method_id}__${invoiceMonthKey}`;
+      const paid = invoicePaymentsByKey[paymentKey] || 0;
+      const remaining = Math.max(0, total - paid);
+
+      // Oculta a linha virtual quando já foi totalmente paga
+      if (remaining <= 0.01 && total > 0) return;
+
       const monthLabel = format(new Date(first.invoice_date + 'T00:00:00'), 'MM/yyyy');
+      const desc = paid > 0
+        ? `Fatura ${cardName} - ${monthLabel} (${formatBRL(paid)} de ${formatBRL(total)} pago)`
+        : `Fatura ${cardName} - ${monthLabel}`;
       consolidated.push({
         ...first,
         id: `invoice-${key}`,
-        amount: total,
-        description: `Fatura ${cardName} - ${monthLabel}`,
+        amount: remaining,
+        description: desc,
         date: first.invoice_date,
-        is_paid: items.every((i) => i.is_paid),
+        is_paid: false, // fatura virtual nunca afeta saldo
         category: { id: '', name: 'Fatura Cartão', icon: 'credit-card', type: 'expense' },
         installment_number: null,
         installment_total: null,
@@ -95,7 +129,7 @@ export default function Transactions() {
     });
 
     return [...nonCard, ...consolidated];
-  }, [transactions, cards]);
+  }, [transactions, cards, invoicePaymentsByKey]);
 
   // Filter and sort
   const filteredTransactions = useMemo(() => {
