@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
@@ -9,6 +10,12 @@ import { NotificationsSettings } from '@/components/settings/NotificationsSettin
 import { MemberPermissions } from '@/components/settings/MemberPermissions';
 import { User, Home, Tags, Bell, CreditCard, Shield } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useAuth } from '@/contexts/AuthContext';
+
+export default function Settings() {
+  const [activeTab, setActiveTab] = useState('profile');
+  const { isParentOrAdmin } = usePermissions();
+  const { isAdmin } = useAuth();
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState('profile');
