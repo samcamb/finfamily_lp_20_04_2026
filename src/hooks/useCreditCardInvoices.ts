@@ -105,7 +105,11 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
           .lte('invoice_date', format(dueMonthEnd, 'yyyy-MM-dd'))
           .order('date', { ascending: false });
 
-        const total = (transactions || []).reduce((sum, t) => sum + Number(t.amount), 0);
+        // Total = expenses minus incomes (estornos/devoluções abatem)
+        const total = (transactions || []).reduce((sum, t) => {
+          const isIncome = (t.category as any)?.type === 'income';
+          return sum + (isIncome ? -Number(t.amount) : Number(t.amount));
+        }, 0);
 
         // Fetch payments for this card + invoice month
         const { data: paymentsRaw } = await supabase
