@@ -17,6 +17,7 @@ export type Database = {
       bank_accounts: {
         Row: {
           account_type: string | null
+          acted_by_admin_id: string | null
           balance: number | null
           balance_date: string | null
           bank: string | null
@@ -28,6 +29,7 @@ export type Database = {
         }
         Insert: {
           account_type?: string | null
+          acted_by_admin_id?: string | null
           balance?: number | null
           balance_date?: string | null
           bank?: string | null
@@ -39,6 +41,7 @@ export type Database = {
         }
         Update: {
           account_type?: string | null
+          acted_by_admin_id?: string | null
           balance?: number | null
           balance_date?: string | null
           bank?: string | null
@@ -60,6 +63,7 @@ export type Database = {
       }
       categories: {
         Row: {
+          acted_by_admin_id: string | null
           budget_group: string | null
           created_at: string
           household_id: string
@@ -70,6 +74,7 @@ export type Database = {
           type: Database["public"]["Enums"]["category_type"]
         }
         Insert: {
+          acted_by_admin_id?: string | null
           budget_group?: string | null
           created_at?: string
           household_id: string
@@ -80,6 +85,7 @@ export type Database = {
           type: Database["public"]["Enums"]["category_type"]
         }
         Update: {
+          acted_by_admin_id?: string | null
           budget_group?: string | null
           created_at?: string
           household_id?: string
@@ -108,6 +114,7 @@ export type Database = {
       }
       category_budgets: {
         Row: {
+          acted_by_admin_id: string | null
           budget_percentage: number | null
           category_id: string
           created_at: string | null
@@ -117,6 +124,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          acted_by_admin_id?: string | null
           budget_percentage?: number | null
           category_id: string
           created_at?: string | null
@@ -126,6 +134,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          acted_by_admin_id?: string | null
           budget_percentage?: number | null
           category_id?: string
           created_at?: string | null
@@ -146,6 +155,7 @@ export type Database = {
       }
       credit_card_invoice_payments: {
         Row: {
+          acted_by_admin_id: string | null
           amount_paid: number
           card_id: string
           created_at: string
@@ -160,6 +170,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           amount_paid?: number
           card_id: string
           created_at?: string
@@ -174,6 +185,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           amount_paid?: number
           card_id?: string
           created_at?: string
@@ -191,6 +203,7 @@ export type Database = {
       }
       credit_cards: {
         Row: {
+          acted_by_admin_id: string | null
           bank: string | null
           closing_day: number | null
           created_at: string
@@ -203,6 +216,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           bank?: string | null
           closing_day?: number | null
           created_at?: string
@@ -215,6 +229,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           bank?: string | null
           closing_day?: number | null
           created_at?: string
@@ -238,6 +253,7 @@ export type Database = {
       }
       financial_goals: {
         Row: {
+          acted_by_admin_id: string | null
           color: string | null
           created_at: string
           created_by: string | null
@@ -252,6 +268,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           color?: string | null
           created_at?: string
           created_by?: string | null
@@ -266,6 +283,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           color?: string | null
           created_at?: string
           created_by?: string | null
@@ -283,6 +301,7 @@ export type Database = {
       }
       goal_fund_sources: {
         Row: {
+          acted_by_admin_id: string | null
           amount: number
           created_at: string | null
           goal_id: string
@@ -293,6 +312,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          acted_by_admin_id?: string | null
           amount?: number
           created_at?: string | null
           goal_id: string
@@ -303,6 +323,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          acted_by_admin_id?: string | null
           amount?: number
           created_at?: string | null
           goal_id?: string
@@ -367,6 +388,7 @@ export type Database = {
       }
       invites: {
         Row: {
+          acted_by_admin_id: string | null
           code: string
           created_at: string
           email: string
@@ -377,6 +399,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           code: string
           created_at?: string
           email: string
@@ -387,6 +410,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           code?: string
           created_at?: string
           email?: string
@@ -408,6 +432,7 @@ export type Database = {
       }
       payment_method_permissions: {
         Row: {
+          acted_by_admin_id: string | null
           can_transact: boolean | null
           can_view: boolean | null
           created_at: string | null
@@ -420,6 +445,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           can_transact?: boolean | null
           can_view?: boolean | null
           created_at?: string | null
@@ -432,6 +458,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           can_transact?: boolean | null
           can_view?: boolean | null
           created_at?: string | null
@@ -507,6 +534,7 @@ export type Database = {
       }
       recurring_transactions: {
         Row: {
+          acted_by_admin_id: string | null
           amount: number
           category_id: string | null
           created_at: string
@@ -528,6 +556,7 @@ export type Database = {
           year: number | null
         }
         Insert: {
+          acted_by_admin_id?: string | null
           amount: number
           category_id?: string | null
           created_at?: string
@@ -549,6 +578,7 @@ export type Database = {
           year?: number | null
         }
         Update: {
+          acted_by_admin_id?: string | null
           amount?: number
           category_id?: string | null
           created_at?: string
@@ -581,6 +611,7 @@ export type Database = {
       }
       transactions: {
         Row: {
+          acted_by_admin_id: string | null
           amount: number
           category_id: string | null
           created_at: string
@@ -605,6 +636,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           amount: number
           category_id?: string | null
           created_at?: string
@@ -629,6 +661,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           amount?: number
           category_id?: string | null
           created_at?: string
@@ -706,6 +739,7 @@ export type Database = {
       }
       wallets: {
         Row: {
+          acted_by_admin_id: string | null
           balance: number | null
           created_at: string
           household_id: string
@@ -715,6 +749,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acted_by_admin_id?: string | null
           balance?: number | null
           created_at?: string
           household_id: string
@@ -724,6 +759,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acted_by_admin_id?: string | null
           balance?: number | null
           created_at?: string
           household_id?: string
@@ -789,6 +825,7 @@ export type Database = {
       }
       is_child: { Args: { _user_id: string }; Returns: boolean }
       is_parent_or_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_super_admin: { Args: { _user_id: string }; Returns: boolean }
       recalculate_card_invoices: {
         Args: { _card_id: string }
         Returns: undefined
