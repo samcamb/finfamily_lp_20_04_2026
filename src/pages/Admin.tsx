@@ -231,7 +231,7 @@ export default function Admin() {
   };
   const getMembersCount = (householdId: string) => profiles.filter(p => p.household_id === householdId).length;
 
-  if (authLoading || (user?.email !== ADMIN_EMAIL)) {
+  if (authLoading || !isSuperAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#0a1120]">
         <Loader2 className="h-8 w-8 animate-spin text-[#d4af50]" />
