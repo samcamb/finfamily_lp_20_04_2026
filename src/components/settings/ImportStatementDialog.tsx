@@ -289,6 +289,13 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
         return `${normalize(base)}|${t.amount}|${t.installment_total}`;
       };
 
+      // Helper: avança N meses na data ISO yyyy-MM-dd preservando o dia
+      const addMonthsISO = (iso: string, months: number) => {
+        const d = new Date(iso + 'T12:00:00');
+        d.setMonth(d.getMonth() + months);
+        return d.toISOString().split('T')[0];
+      };
+
       for (const t of selected) {
         const txType: 'income' | 'expense' = t.type === 'income' ? 'income' : 'expense';
         const categoryId = await resolveCategoryId(t.categoryName, txType);
@@ -300,26 +307,54 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
           groupId = groupCache.get(key)!;
         }
 
-        const installmentNumber = t.installment_total
-          ? (t.installment_number && t.installment_number > 0 ? t.installment_number : 1)
-          : null;
+        const total = t.installment_total || 0;
+        const current = t.installment_number && t.installment_number > 0 ? t.installment_number : 1;
 
-        rows.push({
-          household_id: profile.household_id,
-          created_by_profile_id: profile.id,
-          payment_method_id: accountId,
-          payment_method_type: pmType,
-          category_id: categoryId,
-          amount: t.amount,
-          description: t.description,
-          date: t.date,
-          installment_total: t.installment_total,
-          installment_number: installmentNumber,
-          installment_group_id: groupId,
-          // Cartão entra como não pago (regra de limite); demais respeitam is_paid da IA
-          is_paid: pmType === 'credit_card' ? false : t.is_paid,
-          is_transfer: t.type === 'transfer',
-        });
+        // Cartão parcelado com installment_total > 1: gerar da parcela atual em diante
+        // (NÃO duplica parcelas anteriores que já foram lançadas em faturas passadas)
+        if (pmType === 'credit_card' && total > 1 && current < total) {
+          const remaining = total - current + 1;
+          for (let i = 0; i < remaining; i++) {
+            const parcelaNumero = current + i;
+            const parcelaDate = addMonthsISO(t.date, i);
+            // Limpa "(NN/MM)" do final e recoloca com o número correto da parcela
+            const baseDesc = t.description.replace(/\s*\(?\d{1,2}\s*\/\s*\d{1,2}\)?\s*$/i, '').trim();
+            const desc = `${baseDesc} (${parcelaNumero}/${total})`;
+            rows.push({
+              household_id: profile.household_id,
+              created_by_profile_id: profile.id,
+              payment_method_id: accountId,
+              payment_method_type: pmType,
+              category_id: categoryId,
+              amount: t.amount,
+              description: desc,
+              date: parcelaDate,
+              installment_total: total,
+              installment_number: parcelaNumero,
+              installment_group_id: groupId,
+              is_paid: false,
+              is_transfer: false,
+            });
+          }
+        } else {
+          const installmentNumber = total ? current : null;
+          rows.push({
+            household_id: profile.household_id,
+            created_by_profile_id: profile.id,
+            payment_method_id: accountId,
+            payment_method_type: pmType,
+            category_id: categoryId,
+            amount: t.amount,
+            description: t.description,
+            date: t.date,
+            installment_total: t.installment_total,
+            installment_number: installmentNumber,
+            installment_group_id: groupId,
+            // Cartão entra como não pago (regra de limite); demais respeitam is_paid da IA
+            is_paid: pmType === 'credit_card' ? false : t.is_paid,
+            is_transfer: t.type === 'transfer',
+          });
+        }
       }
 
       const { error } = await supabase.from('transactions').insert(rows);
@@ -329,6 +364,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
       queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['all-transactions'] });
       handleClose(false);
     } catch (e: any) {
       toast({ title: 'Erro ao importar', description: e.message, variant: 'destructive' });
@@ -372,10 +408,10 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
                   A conta/cartão de destino é definida pelo botão "Importar" — <strong>não envie <code>accountName</code> no JSON</strong>.
                 </div>
                 <div>
-                  <strong>Campos por item:</strong> <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>, <code>installment_total</code>, <code>installment_number</code> (parcela atual).
+                  <strong>Campos por item:</strong> <code>amount</code> (number &gt; 0), <code>description</code>, <code>date</code> (YYYY-MM-DD da compra original), <code>type</code> (income/expense/transfer), <code>categoryName</code>, <code>is_paid</code>, <code>installment_total</code>, <code>installment_number</code> (parcela atual exibida na fatura).
                 </div>
                 <div>
-                  <strong>Cartão de crédito:</strong> em parcelados, gere uma linha por parcela (atual + futuras), com <code>date</code> = vencimento da fatura daquela parcela.
+                  <strong>Cartão parcelado:</strong> envie <strong>UMA linha por compra</strong> com <code>installment_number</code> = parcela atual e <code>installment_total</code> = total. O sistema gera automaticamente as parcelas restantes (atual em diante) — não envie linhas separadas para cada mês.
                 </div>
                 <div>
                   <strong>Anti-duplicata:</strong> antes de importar, o sistema confere valor + data + descrição similar e desmarca automaticamente o que já existe.
@@ -383,7 +419,7 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
               </AlertDescription>
             </Alert>
             <Textarea
-              placeholder='[{"amount": 250.00, "description": "Curso XPTO (03/12)", "categoryName": "Lazer", "type": "expense", "date": "2026-04-03", "installment_total": 12, "installment_number": 3, "is_paid": false}]'
+              placeholder='[{"amount": 250.00, "description": "Curso XPTO", "categoryName": "Lazer", "type": "expense", "date": "2026-04-03", "installment_total": 12, "installment_number": 3, "is_paid": false}]'
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               rows={14}

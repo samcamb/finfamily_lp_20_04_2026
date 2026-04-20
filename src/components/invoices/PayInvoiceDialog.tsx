@@ -34,6 +34,7 @@ interface PayInvoiceDialogProps {
 
 export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDialogProps) {
   const [amount, setAmount] = useState<number>(0);
+  const [paymentDate, setPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [sourceType, setSourceType] = useState<'bank_account' | 'wallet'>('bank_account');
   const [sourceId, setSourceId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,6 +50,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
   useEffect(() => {
     if (invoice) {
       setAmount(remaining);
+      setPaymentDate(new Date().toISOString().split('T')[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice]);
@@ -83,7 +85,8 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
       }
 
       const paidValue = amount;
-      const todayISO = new Date().toISOString().split('T')[0];
+      const txDate = paymentDate || new Date().toISOString().split('T')[0];
+      const paidAtISO = new Date(txDate + 'T12:00:00').toISOString();
 
       // 1. Create the expense transaction in source bank/wallet
       const { data: insertedTx, error: insertError } = await supabase
@@ -91,7 +94,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
         .insert({
           amount: paidValue,
           description: `Pagamento Fatura ${invoice.cardName} - ${invoice.periodLabel}`,
-          date: todayISO,
+          date: txDate,
           category_id: paymentCategory?.id,
           household_id: profile.household_id,
           created_by_profile_id: profile.id,
@@ -115,6 +118,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
           card_id: invoice.cardId,
           invoice_month: invoiceMonth,
           amount_paid: paidValue,
+          paid_at: paidAtISO,
           source_payment_method_id: sourceId,
           source_payment_method_type: sourceType,
           transaction_id: insertedTx?.id,
@@ -126,6 +130,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
 
       // 3. Invalidate all relevant queries
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['all-transactions'] });
       queryClient.invalidateQueries({ queryKey: ['account-balances'] });
       queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
       queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
@@ -180,6 +185,18 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
             <CurrencyInput value={amount} onChange={setAmount} />
             <p className="text-xs text-muted-foreground">
               Restante a pagar: {formatBRL(remaining)}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Data do Pagamento</Label>
+            <Input
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Pode usar uma data anterior para registrar pagamentos retroativos.
             </p>
           </div>
 
