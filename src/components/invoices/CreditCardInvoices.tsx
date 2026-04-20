@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ChevronLeft, ChevronRight, CreditCard, Calendar, Clock, CheckCircle2, Plus, Banknote } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { formatBRL } from '@/lib/currency';
 import {
   Accordion,
   AccordionContent,
@@ -119,7 +120,7 @@ export function CreditCardInvoices() {
                     );
                   })()}
                   <span className="text-lg font-bold text-destructive">
-                    R$ {invoice.total.toFixed(2)}
+                    {formatBRL(invoice.total)}
                   </span>
                 </div>
               </div>
@@ -163,7 +164,7 @@ export function CreditCardInvoices() {
                               {format(new Date(t.date + 'T00:00:00'), 'dd/MM')}
                             </span>
                             <span className="font-medium text-destructive">
-                              R$ {Number(t.amount).toFixed(2)}
+                              {formatBRL(Number(t.amount))}
                             </span>
                           </div>
                         </div>
@@ -180,11 +181,11 @@ export function CreditCardInvoices() {
                 {invoice.payments.length > 0 && (
                   <div className="rounded-lg border bg-success/5 p-3 space-y-1.5">
                     <p className="text-xs font-medium text-success">
-                      {invoice.isPaid ? '✓ Fatura paga' : `Pago parcialmente: R$ ${invoice.paidAmount.toFixed(2)} de R$ ${invoice.total.toFixed(2)}`}
+                      {invoice.isPaid ? '✓ Fatura paga' : `Pago parcialmente: ${formatBRL(invoice.paidAmount)} de ${formatBRL(invoice.total)}`}
                     </p>
                     {invoice.payments.map(p => (
                       <p key={p.id} className="text-xs text-muted-foreground">
-                        R$ {p.amount.toFixed(2)} em {format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}
+                        {formatBRL(p.amount)} em {format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}
                       </p>
                     ))}
                   </div>
@@ -193,7 +194,8 @@ export function CreditCardInvoices() {
                 {/* Action Buttons */}
                 <div className="flex gap-2 pt-2">
                   {(() => {
-                    const isPaid = invoice.isPaid;
+                    const remaining = Math.max(0, invoice.total - invoice.paidAmount);
+                    const canPay = invoice.total > 0 && remaining > 0.01;
                     return (
                       <>
                         <Button
@@ -221,10 +223,10 @@ export function CreditCardInvoices() {
                             invoiceMonth: invoice.invoiceMonth,
                             paidAmount: invoice.paidAmount,
                           })}
-                          disabled={invoice.total === 0 || isPaid}
+                          disabled={!canPay}
                         >
                           <Banknote className="h-4 w-4 mr-2" />
-                          {isPaid ? 'Fatura Paga' : 'Pagar Fatura'}
+                          {invoice.isPaid ? 'Fatura Paga' : invoice.paidAmount > 0 ? 'Pagar Restante' : 'Pagar Fatura'}
                         </Button>
                       </>
                     );

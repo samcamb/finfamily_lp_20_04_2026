@@ -71,7 +71,11 @@ export default function Transactions() {
     cardGroups.forEach((items, key) => {
       const first = items[0];
       const cardName = cards.find((c) => c.id === first.payment_method_id)?.name || 'Cartão';
-      const total = items.reduce((sum, i) => sum + Number(i.amount), 0);
+      // Total = despesas - receitas (estornos abatem)
+      const total = items.reduce((sum, i) => {
+        const isIncome = i.category?.type === 'income';
+        return sum + (isIncome ? -Number(i.amount) : Number(i.amount));
+      }, 0);
       const monthLabel = format(new Date(first.invoice_date + 'T00:00:00'), 'MM/yyyy');
       consolidated.push({
         ...first,

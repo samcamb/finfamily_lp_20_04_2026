@@ -124,17 +124,25 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
             <TableBody>
               {transactions.map((transaction) => {
                 const isInvoice = (transaction as any).isInvoiceConsolidated === true;
+                const invoiceCardId = (transaction as any).invoiceCardId as string | undefined;
                 const isCard = transaction.payment_method_type === 'credit_card';
                 const hideThumbs = isInvoice || isCard;
                 const hideActions = isInvoice;
+                const handleRowClick = () => {
+                  if (isInvoice && invoiceCardId) {
+                    window.location.href = `/invoices/${invoiceCardId}`;
+                  } else if (!hideActions) {
+                    onEdit(transaction);
+                  }
+                };
                 return (
                 <TableRow
                   key={transaction.id}
                   className={cn(
                     !transaction.is_paid && !hideThumbs ? 'bg-warning/5' : '',
-                    !hideActions && 'cursor-pointer hover:bg-muted/50 transition-colors'
+                    (isInvoice || !hideActions) && 'cursor-pointer hover:bg-muted/50 transition-colors'
                   )}
-                  onClick={() => !hideActions && onEdit(transaction)}
+                  onClick={handleRowClick}
                 >
                   {/* Status column - thumbs (hidden for credit cards & invoice rows) */}
                   <TableCell onClick={(e) => e.stopPropagation()}>
