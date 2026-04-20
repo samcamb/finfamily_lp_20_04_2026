@@ -1,175 +1,231 @@
 
 
-# Plano: Personal Banker + 11 correções no sistema
+# Plano: Refinos Fase 2 — Faturas (revisado)
 
-## Regra obrigatória (vale para todas as mudanças)
-Antes de cada alteração, mapear todos os pontos do sistema que tocam aquela funcionalidade (hooks, páginas, edge functions, RLS) e confirmar que nada existente quebra. Após implementar, listar onde foi testado.
+## Regra obrigatória
+Antes de cada mudança, mapear todos os pontos do sistema que tocam a funcionalidade (hooks, páginas, edge functions, RLS) e validar que nada existente quebra. Após implementar, listar onde foi testado.
 
 ---
 
-## 1) Personal Banker (representação por usuário)
+## 1) Estornos em verde no detalhamento da fatura
 
-**Objetivo:** Mylla (admin) entra como Personal Banker em qualquer household, age como membro daquela família, e cada lançamento/edição registra **quem foi o usuário representado + que foi o Personal Banker que executou**.
+**Status:** soma já está correta. Falta destaque visual.
+
+**Mudança em `InvoiceDetail.tsx`:**
+- Detectar `category.type === 'income'` em cada linha de transação da fatura.
+- Renderizar valor em `text-success` (verde) com sinal `−` (porque abate da fatura).
+- Adicionar badge sutil "Estorno" ao lado da descrição.
+- No card de resumo da fatura, adicionar linha "Estornos: −R$ X" em verde, separada de "Despesas: R$ Y".
+
+**Não muda:** `useCreditCardInvoices.ts` (cálculo já correto: despesas − receitas).
+
+---
+
+## 2) Bug crítico: regra de fechamento/vencimento (CORRIGIR — versão final)
+
+**Regra correta confirmada pelo usuário:**
+
+A referência é **sempre o dia de fechamento**:
+- Compra **ANTES OU IGUAL** ao dia de fechamento → entra na **próxima fatura** (a que vai fechar agora)
+- Compra **DEPOIS** do dia de fechamento → entra na fatura **seguinte à próxima** (pula um ciclo, ganhando prazo maior)
+
+**Exemplos Ludmila (fecha 27, vence 03):**
+
+| Data compra | Vs fechamento (dia 27) | Fatura fecha em | Vence em |
+|---|---|---|---|
+| 20/04 | antes (20 ≤ 27) | 27/04 | 03/05 |
+| 27/04 | igual (27 ≤ 27) | 27/04 | 03/05 |
+| 28/04 | depois (28 > 27) | 27/05 | 03/06 |
+| 03/05 | depois (03 do mês seguinte é depois de 27/04) | 27/05 | 03/06 |
+
+**Estrutura das faturas (referência):**
+- Fecha 27/03 → engloba 28/02 a 27/03 → vence 03/04
+- Fecha 27/04 → engloba 28/03 a 27/04 → vence 03/05
+- Fecha 27/05 → engloba 28/04 a 27/05 → vence 03/06
+
+**Algoritmo correto:**
+
+1. Determinar o **mês de fechamento da fatura** que vai receber a compra:
+   - Se `dia da compra <= closing_day` → fechamento no **mês corrente** (essa fatura ainda não fechou, vai fechar agora)
+   - Se `dia da compra > closing_day` → fechamento no **mês seguinte** (essa fatura já fechou, vai pra próxima)
+
+2. Determinar o **mês de vencimento**:
+   - Se `due_day < closing_day` (caso Itaú: vence depois de fechar, no próximo mês) → vencimento = mês seguinte ao mês de fechamento
+   - Se `due_day >= closing_day` (cartões onde fecha cedo no mês e vence no mesmo mês, ex: fecha 05 vence 15) → vencimento = mesmo mês do fechamento
+
+3. Vencimento final = `(mês de vencimento) + (due_day - 1) dias`
+
+**Validação completa:**
+
+| Caso | dia | closing | due | dia<=closing? | mês fechamento | due<closing? | mês vencimento | resultado |
+|---|---|---|---|---|---|---|---|---|
+| Ludmila 20/04 | 20 | 27 | 3 | sim | abril | sim | maio | **03/05** ✓ |
+| Ludmila 27/04 | 27 | 27 | 3 | sim | abril | sim | maio | **03/05** ✓ |
+| Ludmila 28/04 | 28 | 27 | 3 | não | maio | sim | junho | **03/06** ✓ |
+| Ludmila 03/05 | 3 | 27 | 3 | sim | maio | sim | junho | **03/06** ✓ |
+| Cartão fecha 05 vence 15, compra 03/04 | 3 | 5 | 15 | sim | abril | não | abril | **15/04** ✓ |
+| Cartão fecha 05 vence 15, compra 06/04 | 6 | 5 | 15 | não | maio | não | maio | **15/05** ✓ |
 
 **Mudanças:**
-- Migration: adicionar coluna `acted_by_admin_id uuid` em `transactions` (e em `credit_card_invoice_payments`) — NULL quando o próprio dono lança; preenchido com o id do admin quando há impersonation.
-- Bloquear criação de novos admins: trigger BEFORE INSERT em `user_roles` que rejeita `role = 'admin'` se o e-mail do `user_id` não for `samuelcambui@gmail.com` ou `mylla@myllamagalhaes.com.br`. Promover Mylla para admin via SQL agora (se ainda não for).
-- Frontend: na página `/admin`, adicionar botão **"Entrar como Personal Banker"** ao lado de cada household → abre seletor de membro daquele household → grava em `sessionStorage` `{ impersonated_user_id, impersonated_household_id, banker_id }`.
-- Novo `ImpersonationContext` que sobrepõe `useAuth().profile.household_id` quando ativo. Banner amarelo fixo no topo: **"👔 Personal Banker ativo: você está agindo como [Nome] da família [X]. Sair"**.
-- Em todos os hooks de `INSERT/UPDATE` (`useTransactions`, `useCreditCardInvoices`, `usePayInvoice`), quando impersonation está ativa: setar `created_by_profile_id = impersonated_user_id` e `acted_by_admin_id = banker_id`.
-- Edge function `n8n-transaction-handler`: ignorar (Personal Banker é UI-only, Telegram continua sendo o próprio usuário).
-- Lista de transações: quando `acted_by_admin_id != null`, mostrar badge sutil "via Personal Banker".
 
-## 2) Joinha (✓/⏳) reflete no saldo do banco
+a) **Migration** — atualizar `calculate_invoice_date`:
+```sql
+CREATE OR REPLACE FUNCTION public.calculate_invoice_date(
+  _payment_method_type payment_method_type,
+  _payment_method_id uuid,
+  _date date
+) RETURNS date AS $$
+DECLARE
+  v_closing int; v_due int;
+  v_closing_month date; v_due_month date;
+BEGIN
+  IF _payment_method_type IS DISTINCT FROM 'credit_card' OR _payment_method_id IS NULL THEN
+    RETURN _date;
+  END IF;
+  SELECT closing_day, due_day INTO v_closing, v_due
+  FROM public.credit_cards WHERE id = _payment_method_id;
+  IF v_closing IS NULL OR v_due IS NULL THEN RETURN _date; END IF;
 
-**Hoje:** o "saldo aparente" do banco mostra todos os lançamentos. Precisa abater **apenas** itens com `is_paid = true`.
+  -- Compra <= fechamento: entra na fatura que fecha esse mês
+  -- Compra >  fechamento: entra na fatura que fecha mês seguinte
+  IF EXTRACT(DAY FROM _date)::int <= v_closing THEN
+    v_closing_month := date_trunc('month', _date);
+  ELSE
+    v_closing_month := date_trunc('month', _date) + INTERVAL '1 month';
+  END IF;
 
-**Mudança:** revisar `useAccountBalances.ts` — somar/subtrair só transações com `is_paid = true` para contas bancárias e carteiras (cartão já é tratado por `invoice_date` + pagamento de fatura). Itens com `is_paid = false` ficam visíveis na lista mas **não** alteram saldo.
+  -- Se due < closing, vencimento é no mês seguinte ao fechamento
+  IF v_due < v_closing THEN
+    v_due_month := v_closing_month + INTERVAL '1 month';
+  ELSE
+    v_due_month := v_closing_month;
+  END IF;
 
-## 3) Receitas / Despesas / Saldo no Dashboard
+  RETURN (v_due_month + ((v_due - 1) || ' days')::interval)::date;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+```
 
-**Regra:** mostrar **apenas valores realizados** (`is_paid = true` para bancos/carteiras + faturas de cartão pagas). Lançamentos pendentes só aparecem em "Próximos / Forecast", nunca nos KPIs principais.
+b) **Recalcular faturas existentes** (todos os cartões):
+```sql
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT id FROM public.credit_cards LOOP
+    PERFORM public.recalculate_card_invoices(r.id);
+  END LOOP;
+END $$;
+```
 
-**Mudança:** ajustar `DashboardOverview.tsx` e qualquer agregação dos cards Receitas/Despesas/Saldo para filtrar `is_paid = true`.
+c) **Espelhar no frontend** em `src/lib/invoice-utils.ts` (usado na pré-visualização do `TransactionDialog`).
 
-## 4) Telegram: "paguei X" → marcar lançamento existente como pago
-
-**Já existe** parcialmente (`action_intent: "mark_paid"` no n8n handler).
-
-**Validar e corrigir:**
-- Confirmar que a busca encontra lançamentos `is_paid = false` por descrição parcial (LIKE) + (opcional) conta.
-- Se encontrar, fazer `UPDATE is_paid = true` (sem criar nova transação) e abater do saldo da conta informada.
-- Se não encontrar, retornar erro amigável no Telegram: "Não encontrei lançamento pendente com 'aluguel'. Quer criar um novo?"
-- Atualizar a memory `mem://features/telegram-integration/n8n-handler-comprehensive` com o exemplo "paguei aluguel pela conta do picpay".
-
-## 5) Formatação BRL universal (R$ 1.234,56)
-
-**Mudança:**
-- Criar/consolidar utilitário `src/lib/currency.ts` com `formatBRL(value)` e `parseBRL(string)` (aceita "5000", "5.000", "5.000,00", "5000,5").
-- Substituir todos os `<Input type="number">` de valor em formulários (`TransactionDialog`, `RecurringTransactionDialog`, `PayInvoiceDialog`, `BankAccountDialog`, `CreditCardDialog`, `WalletDialog`, `GoalDialog`, `AddFundsDialog`, `CategoriesSettings` salário) por um novo componente `CurrencyInput` que:
-  - Exibe formatado (R$ 5.000,00)
-  - Aceita vírgula como decimal e ponto como milhar
-  - Devolve `number` puro pro state
-- Em todas as listagens (`TransactionList`, `CreditCardInvoices`, KPIs, Forecast, Reports), garantir uso de `formatBRL`.
-
-## 6) Budgets: filtro Pagos / Pendentes / Todos
-
-**Mudança em `Budgets.tsx`:** adicionar 3 toggles (Todos / ✓ Pagos / ⏳ Pendentes) que filtram quais transações entram no consumo da categoria do mês. Default = Todos.
-
-## 7) Editar lançamento = mesmo dialog de criar
-
-**Hoje:** edição esconde campos (parcelamento, recorrência, recibo, transferência).
-
-**Mudança:** unificar `TransactionDialog.tsx` para mostrar **exatamente** os mesmos campos no modo `edit` que no modo `create` (incluindo dentro de faturas via `InvoiceDetail`). Bloquear apenas campos que tecnicamente não fazem sentido em edição (ex: alterar parcelamento de uma parcela já lançada — mantém a checkbox "aplicar a todas" só pra categoria/descrição).
+d) **Memory** — atualizar `mem://features/transactions-page/credit-card-invoice-date` com a nova regra e tabela de validação.
 
 ---
 
-## Faturas
+## 3) Importador: parcelamento da parcela atual em diante
 
-## 8) Estorno na importação de fatura → income que abate
+**Snippet pra colar no Gem do Gemini (entrego em chat após implementar):**
 
-**Já feito parcialmente** (importador aceita valor negativo). **Validar:**
-- `ImportStatementDialog.tsx` deve criar como `type: "income"`, `amount` positivo, prefixo "Estorno - ".
-- `CreditCardInvoices.tsx` deve **somar receitas e subtrair despesas** ao calcular total da fatura (hoje pode estar somando tudo como despesa).
-- Na tela da fatura, mostrar estornos com badge verde.
+> Para **cada linha parcelada da fatura**, você DEVE:
+> 1. Manter no `description` o padrão `Estabelecimento (NN/MM)` — ex: `Magalu (03/10)`.
+> 2. Adicionar campos extras: `installment_current: 3`, `installment_total: 10`.
+> 3. O `amount` é o valor da **parcela atual** (não o total da compra), pois é o que aparece na fatura.
+> 4. A `date` é a data da **compra original**, não a data da parcela.
 
-## 9) Novos lançamentos dentro da fatura não carregam
+**Mudança em `ImportStatementDialog.tsx`:**
+- Aceitar `installment_current` e `installment_total` no schema do JSON.
+- Quando ambos presentes e `current < total`: gerar `total - current + 1` parcelas, começando do mês de fatura corrente.
+- Cada parcela com `installment_number` correto (current → total) e mesmo `installment_group_id`.
+- Manter o regex "(NN/MM)" como fallback caso o Gemini só envie no nome.
 
-**Investigar `InvoiceDetail.tsx`:** após criar transação, invalidar queries `['transactions']`, `['credit-card-invoices']` e `['account-balances']`. Provavelmente falta `queryClient.invalidateQueries` no `onSuccess`.
+**Limpeza dos lançamentos da Ludmila (cartão Itaú):**
+- Vou rodar `SELECT` (read-only) para listar todos os parcelados atuais do Itaú da Ludmila com `installment_group_id`, número de parcelas geradas, valores e datas.
+- Te mostro o relatório → você confirma o que está errado → migration cirúrgica de DELETE separada.
+- **Não vou deletar nada antes de você ver e aprovar.**
 
-## 10) Validar regra de fechamento/vencimento
+---
 
-**Já existe trigger `calculate_invoice_date`.** Validar com a regra do usuário:
-- Cartão fecha 27, vence 03. Compra 20/04 → fatura vence 03/04 (mês corrente — `day < closing_day`). ✓ atual
-- Cartão fecha 27, vence 03. Compra 28/04 → fatura vence 03/06? Ou 03/05? Usuário diz 03/05.
+## 4) Fatura virtual + pagamentos parciais com abatimento progressivo
 
-**Plano:** revisar a função SQL e ajustar se necessário. Pelo exemplo do usuário, `day >= closing_day` deve adicionar **1 mês** (não 2). Conferir e corrigir se houver bug. Adicionar testes mentais em comentário no migration.
+**Conceito final:**
 
-## 11) Importação em massa: parcelamento da fatura atual em diante
+- **Lançamento virtual da fatura** (linha consolidada que aparece em `Transactions.tsx` no mês do vencimento): NÃO afeta saldo. É previsão visual.
+- Quando o usuário paga via `PayInvoiceDialog` (parcial ou total):
+  - Cria 1 transação real na conta de origem com a data e valor informados, `is_paid=true` → essa SIM abate o saldo da conta.
+  - Registra em `credit_card_invoice_payments` com `transaction_id` apontando pra essa transação.
+- O lançamento virtual mostra: `Total fatura − soma dos pagamentos = restante`.
+- Quando `restante <= 0.01` → a linha virtual **some** da lista de Lançamentos.
+- Dentro da página da fatura: lista todos os pagamentos individuais, cada um editável/excluível, e botão "Pagar Fatura" sempre disponível enquanto restar saldo.
 
-**Hoje:** importador cria 10x começando do mês 1, mesmo se a fatura já está na parcela 4/10.
+**Mudanças:**
 
-**Mudança em `ImportStatementDialog.tsx`:** adicionar campos **"Parcela atual"** e **"Total"** por linha do JSON (`installment_current`, `installment_total`). Gerar apenas as parcelas restantes (da `installment_current` até `installment_total`), uma por mês de fatura, todas com o mesmo `installment_group_id`. Atualizar prompt do Gemini de fatura para extrair "(03/10)" → `installment_current: 3, installment_total: 10`.
+a) **`useAccountBalances.ts`** — confirmar que abate só transações reais (`is_paid=true`, não-cartão). Pagamento de fatura já é uma transação real → abate corretamente. Validar que faturas virtuais não interferem.
 
-## 12) Pagar fatura: lançar só valor + data, sem outros efeitos
+b) **`Transactions.tsx`** (lista consolidada de fatura):
+- Subtrair `paidAmount` do total exibido: `"Fatura Itaú - 04/2026 — R$ 4.000 (R$ 1.000 já pago de R$ 5.000)"`.
+- **Ocultar** quando `total - paidAmount <= 0.01`.
+- Clique continua redirecionando pra `/invoices/[cardId]?month=YYYY-MM`.
 
-**Hoje:** ao pagar, pode estar criando lançamento de fatura na conta + abatendo automaticamente.
+c) **`PayInvoiceDialog.tsx`** — confirmar:
+- Permite data anterior a hoje (controle retroativo). ✓
+- Default valor = restante; default data = hoje (ambos editáveis).
+- Após pagar: invalidar `['transactions']`, `['credit-card-invoices']`, `['account-balances']`, `['card-limit-used']`, `['all-transactions']`.
 
-**Mudança:**
-- `PayInvoiceDialog.tsx`: criar **apenas** uma transação na conta de origem com valor e data informados, `description = "Pagamento Fatura [Cartão] [mês]"`, `is_paid = true`, vinculada via `credit_card_invoice_payments`.
-- A "fatura virtual" (consolidada) que aparece em Lançamentos **não deve abater** saldo nenhum. Só os pagamentos reais abatem.
-- Adicionar botão **"Pagar fatura"** no item consolidado da fatura em `Transactions.tsx` → redireciona pra `/invoices/[cardId]/[invoiceMonth]` e abre `PayInvoiceDialog`.
+d) **`InvoiceDetail.tsx`** — validar:
+- Botão "Pagar Fatura" habilitado enquanto `restante > 0.01`. ✓
+- Cada pagamento mostra valor + data + conta de origem + botões editar/excluir. ✓
+- Excluir pagamento → deleta registro + transação espelho → saldo volta. ✓
 
-## 13) Página da fatura: editar/excluir tudo + pagar múltiplas vezes
-
-**Mudança em `InvoiceDetail.tsx` + `CreditCardInvoices.tsx`:**
-- Listar pagamentos de `credit_card_invoice_payments` com botões **Editar** e **Excluir** ao lado de cada um.
-- Botão **"Pagar Fatura"** sempre disponível (mesmo que já exista pagamento parcial). Somar pagamentos vs total da fatura, mostrar saldo restante: "Pago R$ 800 de R$ 1.500. Restam R$ 700".
-- Permitir pagamentos múltiplos sem fechar a fatura — só marcar como "totalmente paga" quando soma dos pagamentos ≥ total.
-- Excluir pagamento → reverter o lançamento na conta de origem.
+e) **`useCreditCardInvoices.ts`** — adicionar campo `remaining = total - paidAmount` no retorno.
 
 ---
 
 ## Arquivos / áreas afetadas
 
-| # | Arquivos / Área |
+| # | Arquivo / Mudança |
 |---|---|
-| 1 | Migration nova; `src/pages/Admin.tsx`; novo `src/contexts/ImpersonationContext.tsx`; layout (banner); hooks de mutation |
-| 2 | `src/hooks/useAccountBalances.ts` |
-| 3 | `src/components/dashboard/DashboardOverview.tsx` |
-| 4 | `supabase/functions/n8n-transaction-handler/index.ts`; memory file |
-| 5 | Novo `src/lib/currency.ts`; novo `src/components/ui/currency-input.tsx`; ~10 dialogs |
-| 6 | `src/pages/Budgets.tsx` |
-| 7 | `src/components/transactions/TransactionDialog.tsx`; `src/pages/InvoiceDetail.tsx` |
-| 8 | `src/components/settings/ImportStatementDialog.tsx`; `src/components/invoices/CreditCardInvoices.tsx` |
-| 9 | `src/pages/InvoiceDetail.tsx` (invalidate queries) |
-| 10 | Migration (revisar `calculate_invoice_date`) |
-| 11 | `src/components/settings/ImportStatementDialog.tsx` (+ prompt do Gemini) |
-| 12 | `src/components/invoices/PayInvoiceDialog.tsx`; `src/pages/Transactions.tsx`; `useAccountBalances` |
-| 13 | `src/pages/InvoiceDetail.tsx`; `src/components/invoices/CreditCardInvoices.tsx`; novo `EditInvoicePaymentDialog` |
+| 1 | `src/pages/InvoiceDetail.tsx` — verde + badge "Estorno" |
+| 2 | Migration: nova `calculate_invoice_date` + recalcular todos os cartões |
+| 2 | `src/lib/invoice-utils.ts` — espelhar lógica nova |
+| 2 | Memory `credit-card-invoice-date.md` — atualizar |
+| 3 | `src/components/settings/ImportStatementDialog.tsx` — aceitar `installment_current`/`installment_total` |
+| 3 | Snippet pro Gemini (em chat) |
+| 3 | SQL relatório Itaú Ludmila (read-only) |
+| 4 | `src/hooks/useCreditCardInvoices.ts` — expor `remaining` |
+| 4 | `src/pages/Transactions.tsx` — exibir restante + ocultar quando zerada |
+| 4 | `src/components/invoices/PayInvoiceDialog.tsx` — confirmar invalidações |
+| 4 | `src/pages/InvoiceDetail.tsx` — confirmar fluxo múltiplos pagamentos |
 
-## Mudanças de schema (1 migration)
+## Migration (1 SQL)
 
 ```sql
--- Personal Banker tracking
-ALTER TABLE transactions ADD COLUMN acted_by_admin_id uuid;
-ALTER TABLE credit_card_invoice_payments ADD COLUMN acted_by_admin_id uuid;
-
--- Bloqueio de novos admins (apenas 2 e-mails fixos)
-CREATE OR REPLACE FUNCTION enforce_admin_whitelist() ...
-CREATE TRIGGER ... BEFORE INSERT ON user_roles ...
-
--- Promover Mylla a admin (se ainda não for)
-INSERT INTO user_roles (user_id, role) ...
+CREATE OR REPLACE FUNCTION public.calculate_invoice_date(...) -- nova lógica
+DO $$ ... PERFORM recalculate_card_invoices(...) ... END $$;
 ```
 
-## Ordem de implementação sugerida (3 fases)
+## Ordem de execução
 
-**Fase 1 — Fundação (sem quebrar nada):**
-- (5) `CurrencyInput` + `formatBRL` aplicado em todo lugar
-- (2) Saldo só conta `is_paid = true`
-- (3) KPIs do Dashboard só `is_paid = true`
-- (6) Filtro Pagos/Pendentes em Budgets
-- (7) Unificar dialog editar = criar
+1. **Migration `calculate_invoice_date` + recálculo geral** (arruma faturas existentes imediatamente)
+2. Frontend `invoice-utils.ts` + memory
+3. Estornos em verde
+4. Importador aceitar `installment_current`/`installment_total`
+5. `useCreditCardInvoices.remaining` + ocultar fatura virtual zerada
+6. Relatório SQL Itaú Ludmila (read-only) → você decide → migration de limpeza separada
 
-**Fase 2 — Faturas:**
-- (10) Validar regra de fechamento/vencimento
-- (8) Estorno como receita na fatura
-- (9) Invalidate queries em InvoiceDetail
-- (11) Parcelamento na importação em massa
-- (12) Pagar fatura: só valor+data, com redirect
-- (13) Editar/excluir pagamentos + múltiplos pagamentos
+## QA obrigatório
+1. Ludmila (Itaú fecha 27 vence 03): criar lançamentos em 20/04, 27/04, 28/04, 03/05 → confirmar 03/05, 03/05, 03/06, 03/06
+2. Outro cartão (ex: fecha 05 vence 15): compra 03/04 → 15/04; compra 06/04 → 15/05
+3. Faturas antigas: abrir `/invoices` e conferir que valores migraram corretamente após recálculo
+4. Estorno: abrir fatura com estorno → linha verde com badge
+5. Pagamento parcial: pagar R$ 1.000 de fatura R$ 5.000 → linha em Lançamentos vira "R$ 4.000 restante" e saldo da conta cai R$ 1.000
+6. Pagar restante → linha some de Lançamentos
+7. Editar pagamento (mudar valor) → saldo + restante recalculam
+8. Excluir pagamento → saldo volta + linha reaparece
+9. Importar fatura com "Magalu (03/10)" → cria 8 parcelas (3 a 10)
+10. Mobile (375px) e desktop (1213px)
 
-**Fase 3 — Personal Banker:**
-- (1) Migration + bloqueio admins + ImpersonationContext + UI no /admin + propagar nos mutations
-- (4) Validar mark_paid do Telegram
-
-## QA obrigatório ao final
-1. Login normal cria/edita lançamentos (samuel + outro usuário comum)
-2. Personal Banker: Mylla entra em 2 households diferentes, lança em cada e confirma `acted_by_admin_id`
-3. Telegram: "comprei 1000 em 10x" + "paguei aluguel" + "paguei luz da cemig 102"
-4. Importação fatura: arquivo com estorno + parcelado (3/10)
-5. Pagar fatura parcial 2x e conferir saldo restante
-6. Editar transação parcelada → propagar categoria
-7. Mobile (sidebar collapse + dialogs)
+## O que NÃO muda
+- Schema (sem novas colunas)
+- RLS
+- Edge functions
+- Fluxo do Telegram
+- Lógica de saldo (`useAccountBalances`)
 
