@@ -2,8 +2,7 @@ import { AlertTriangle, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState } from "react";
-
-const TELEGRAM_BOT_NAME = "FinFamilyAIBot";
+import { TELEGRAM_BOT_NAME } from "@/lib/constants";
 
 export function TelegramAlert() {
   const { user, profile } = useAuth();

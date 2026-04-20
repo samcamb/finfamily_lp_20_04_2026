@@ -6,18 +6,57 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Moon, Sun } from 'lucide-react';
+import { Loader2, Moon, Sun, MessageCircle, Unlink } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
+import { TELEGRAM_BOT_NAME } from '@/lib/constants';
 
 export function ProfileSettings() {
   const { profile, user, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [firstName, setFirstName] = useState(profile?.first_name || '');
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
+
+  const handleDisconnectTelegram = async () => {
+    if (!user) return;
+    setIsDisconnecting(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ telegram_chat_id: null })
+        .eq('id', user.id);
+      if (error) throw error;
+      await refreshProfile();
+      toast({ title: 'Telegram desconectado', description: 'Você pode conectar a outra conta agora.' });
+    } catch (error: any) {
+      toast({ title: 'Erro ao desconectar', description: error.message, variant: 'destructive' });
+    } finally {
+      setIsDisconnecting(false);
+    }
+  };
+
+  const maskedChatId = profile?.telegram_chat_id
+    ? `••••${profile.telegram_chat_id.slice(-4)}`
+    : null;
+
+  const telegramDeepLink = user
+    ? `https://t.me/${TELEGRAM_BOT_NAME}?start=${user.id}`
+    : `https://t.me/${TELEGRAM_BOT_NAME}`;
 
   const handleSave = async () => {
     if (!user) return;
@@ -162,6 +201,75 @@ export function ProfileSettings() {
               </Button>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Telegram Connection Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageCircle className="h-5 w-5" />
+            Conexão Telegram
+          </CardTitle>
+          <CardDescription>
+            Gerencie a conexão da sua conta com o bot do Telegram
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {profile?.telegram_chat_id ? (
+            <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-muted/50">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Conectado</p>
+                <p className="text-xs text-muted-foreground font-mono">
+                  Chat ID: {maskedChatId}
+                </p>
+              </div>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={isDisconnecting}>
+                    {isDisconnecting ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Unlink className="h-4 w-4 mr-2" />
+                    )}
+                    Desconectar
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Desconectar Telegram?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Isto vai liberar este chat para conectar em outra conta. Você
+                      precisará reconectar via deep link para continuar registrando
+                      gastos pelo bot.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDisconnectTelegram}>
+                      Desconectar
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-muted/50">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Não conectado</p>
+                <p className="text-xs text-muted-foreground">
+                  Conecte ao @{TELEGRAM_BOT_NAME} para registrar gastos por foto, áudio ou texto.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => window.open(telegramDeepLink, '_blank')}
+              >
+                <MessageCircle className="h-4 w-4 mr-2" />
+                Conectar
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

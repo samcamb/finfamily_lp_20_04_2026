@@ -16,6 +16,7 @@ interface AuthContextType {
   profile: Profile | null;
   isLoading: boolean;
   isSuperAdmin: boolean;
+  isAdmin: boolean;
   signUp: (email: string, password: string, firstName?: string) => Promise<{ error: Error | null; data: { user: User | null } | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase
@@ -40,6 +42,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     
     setProfile(data);
+  };
+
+  const fetchAdminRole = async (userId: string) => {
+    const { data } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('role', 'admin')
+      .maybeSingle();
+    setIsAdmin(!!data);
   };
 
   useEffect(() => {
@@ -53,9 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (session?.user) {
           setTimeout(() => {
             fetchProfile(session.user.id);
+            fetchAdminRole(session.user.id);
           }, 0);
         } else {
           setProfile(null);
+          setIsAdmin(false);
         }
         
         setIsLoading(false);
@@ -69,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       if (session?.user) {
         fetchProfile(session.user.id);
+        fetchAdminRole(session.user.id);
       }
       
       setIsLoading(false);
@@ -123,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       isLoading,
       isSuperAdmin,
+      isAdmin: isAdmin || isSuperAdmin,
       signUp,
       signIn,
       signOut,
