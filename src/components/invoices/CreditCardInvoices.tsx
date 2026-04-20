@@ -193,7 +193,8 @@ export function CreditCardInvoices() {
                 {/* Action Buttons */}
                 <div className="flex gap-2 pt-2">
                   {(() => {
-                    const isPaid = invoice.isPaid;
+                    const remaining = Math.max(0, invoice.total - invoice.paidAmount);
+                    const canPay = invoice.total > 0 && remaining > 0.01;
                     return (
                       <>
                         <Button
@@ -221,10 +222,10 @@ export function CreditCardInvoices() {
                             invoiceMonth: invoice.invoiceMonth,
                             paidAmount: invoice.paidAmount,
                           })}
-                          disabled={invoice.total === 0 || isPaid}
+                          disabled={!canPay}
                         >
                           <Banknote className="h-4 w-4 mr-2" />
-                          {isPaid ? 'Fatura Paga' : 'Pagar Fatura'}
+                          {invoice.isPaid ? 'Fatura Paga' : invoice.paidAmount > 0 ? 'Pagar Restante' : 'Pagar Fatura'}
                         </Button>
                       </>
                     );

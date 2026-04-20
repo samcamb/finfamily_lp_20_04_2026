@@ -262,12 +262,18 @@ export default function InvoiceDetail() {
                   <div>
                     <p className="text-sm text-muted-foreground">Valor da Fatura</p>
                     <p className="text-2xl font-bold text-destructive">
-                      R$ {invoice.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      {formatBRL(invoice.total)}
                     </p>
+                    {invoice.paidAmount > 0 && !invoice.isPaid && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Pago {formatBRL(invoice.paidAmount)} • Restam {formatBRL(Math.max(0, invoice.total - invoice.paidAmount))}
+                      </p>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     {(() => {
-                      const isPaid = invoice.isPaid;
+                      const remaining = Math.max(0, invoice.total - invoice.paidAmount);
+                      const canPay = invoice.total > 0 && remaining > 0.01;
                       return (
                         <>
                           <Button variant="outline" size="sm" onClick={() => setAddingPurchase(true)}>
@@ -286,10 +292,10 @@ export default function InvoiceDetail() {
                               invoiceMonth: invoice.invoiceMonth,
                               paidAmount: invoice.paidAmount,
                             })}
-                            disabled={invoice.total === 0 || isPaid}
+                            disabled={!canPay}
                           >
                             <Banknote className="h-4 w-4 mr-1" />
-                            {isPaid ? 'Paga' : 'Pagar'}
+                            {invoice.isPaid ? 'Paga' : invoice.paidAmount > 0 ? 'Pagar Restante' : 'Pagar'}
                           </Button>
                         </>
                       );
@@ -306,15 +312,40 @@ export default function InvoiceDetail() {
                   <p className="text-sm font-medium text-success">
                     {invoice.isPaid
                       ? '✓ Fatura paga'
-                      : `Pago parcialmente: R$ ${invoice.paidAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} de R$ ${invoice.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                      : `Pago parcialmente: ${formatBRL(invoice.paidAmount)} de ${formatBRL(invoice.total)}`}
                   </p>
                   <div className="space-y-1">
                     {invoice.payments.map(p => (
-                      <div key={p.id} className="text-xs text-muted-foreground flex justify-between">
-                        <span>{format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}</span>
-                        <span className="font-medium text-foreground">
-                          R$ {p.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      <div key={p.id} className="text-xs flex items-center justify-between gap-2 py-1">
+                        <span className="text-muted-foreground flex-1">
+                          {format(new Date(p.paid_at), 'dd/MM/yyyy')} via {p.source_name}
                         </span>
+                        <span className="font-medium text-foreground">
+                          {formatBRL(p.amount)}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setEditingPayment({
+                              id: p.id,
+                              amount: p.amount,
+                              paid_at: p.paid_at,
+                              transaction_id: p.transaction_id,
+                            })}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive hover:text-destructive"
+                            onClick={() => setDeletePaymentId({ id: p.id, transactionId: p.transaction_id })}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -412,6 +443,8 @@ export default function InvoiceDetail() {
           preselectedPaymentMethod={{ type: 'credit_card', id: cardId }}
           onSubmit={async (data) => {
             await createTransaction.mutateAsync(data);
+            queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+            queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
             setAddingPurchase(false);
           }}
         />
@@ -425,11 +458,19 @@ export default function InvoiceDetail() {
           categories={categories}
           onSubmit={async (data) => {
             await updateTransaction.mutateAsync({ id: editingTx.id, ...data } as any);
+            queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+            queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
             setEditingTx(null);
             toast.success('Lançamento atualizado');
           }}
         />
       )}
+
+      <EditInvoicePaymentDialog
+        open={!!editingPayment}
+        onOpenChange={(open) => !open && setEditingPayment(null)}
+        payment={editingPayment}
+      />
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
@@ -443,6 +484,31 @@ export default function InvoiceDetail() {
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => { if (deleteId) { handleDelete(deleteId); setDeleteId(null); } }}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deletePaymentId} onOpenChange={() => setDeletePaymentId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir pagamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O pagamento será removido e o lançamento espelho na conta de origem também será excluído. A fatura voltará a aparecer como pendente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (deletePaymentId) {
+                  handleDeletePayment(deletePaymentId.id, deletePaymentId.transactionId);
+                  setDeletePaymentId(null);
+                }
+              }}
               className="bg-destructive hover:bg-destructive/90"
             >
               Excluir
