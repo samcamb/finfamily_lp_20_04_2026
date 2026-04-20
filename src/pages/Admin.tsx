@@ -71,10 +71,10 @@ export default function Admin() {
   const [createdUser, setCreatedUser] = useState<{ email: string; password: string } | null>(null);
 
   useEffect(() => {
-    if (!authLoading && (!user || user.email !== ADMIN_EMAIL)) {
+    if (!authLoading && (!user || !isSuperAdmin)) {
       navigate('/dashboard');
     }
-  }, [user, authLoading, navigate]);
+  }, [user, isSuperAdmin, authLoading, navigate]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -95,10 +95,16 @@ export default function Admin() {
   };
 
   useEffect(() => {
-    if (user?.email === ADMIN_EMAIL) {
+    if (isSuperAdmin) {
       fetchData();
     }
-  }, [user]);
+  }, [isSuperAdmin]);
+
+  const handleImpersonate = (h: AdminHousehold) => {
+    enterImpersonation(h.id, h.name);
+    toast({ title: `Entrando como Personal Banker em ${h.name}` });
+    navigate('/dashboard');
+  };
 
   const toggleAuthorization = async (householdId: string, currentValue: boolean) => {
     try {
