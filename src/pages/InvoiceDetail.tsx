@@ -58,9 +58,10 @@ export default function InvoiceDetail() {
     enabled: !!cardId && !!profile?.household_id,
     queryFn: async () => {
       // 1. Sum all CC transactions for this card grouped by invoice_month
+      // Income (estornos) reduces the total of the invoice
       const { data: txs } = await supabase
         .from('transactions')
-        .select('amount, invoice_date')
+        .select('amount, invoice_date, category:categories(type)')
         .eq('household_id', profile!.household_id!)
         .eq('payment_method_id', cardId!)
         .eq('payment_method_type', 'credit_card');
@@ -69,7 +70,9 @@ export default function InvoiceDetail() {
       for (const t of txs || []) {
         if (!t.invoice_date) continue;
         const monthKey = t.invoice_date.slice(0, 7) + '-01';
-        totalsByMonth[monthKey] = (totalsByMonth[monthKey] || 0) + Number(t.amount);
+        const isIncome = (t.category as any)?.type === 'income';
+        const signed = isIncome ? -Number(t.amount) : Number(t.amount);
+        totalsByMonth[monthKey] = (totalsByMonth[monthKey] || 0) + signed;
       }
 
       // 2. Sum payments per invoice month
