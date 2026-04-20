@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { EditInvoicePaymentDialog } from '@/components/invoices/EditInvoicePaymentDialog';
 import { formatBRL } from '@/lib/currency';
+import { PersonalBankerBadge } from '@/components/PersonalBankerBadge';
 
 export default function InvoiceDetail() {
   const { cardId } = useParams<{ cardId: string }>();
@@ -404,6 +405,7 @@ export default function InvoiceDetail() {
                                 {t.profile.first_name}
                               </Badge>
                             )}
+                            <PersonalBankerBadge actedByAdminId={(t as any).acted_by_admin_id} />
                             {t.installment_total && t.installment_total > 1 && (
                               <Badge variant="outline" className="text-xs">
                                 {t.installment_number}/{t.installment_total}

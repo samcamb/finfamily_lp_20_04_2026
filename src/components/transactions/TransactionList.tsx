@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatBRL } from '@/lib/currency';
+import { PersonalBankerBadge } from '@/components/PersonalBankerBadge';
 
 interface TransactionListProps {
   transactions: Transaction[];
@@ -181,6 +182,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                               {transaction.profile.first_name}
                             </Badge>
                           )}
+                          {!isInvoice && <PersonalBankerBadge actedByAdminId={(transaction as any).acted_by_admin_id} />}
                           {/* Recurring icon */}
                           {!isInvoice && (transaction as any).recurring_transaction_id && (
                             <Tooltip>

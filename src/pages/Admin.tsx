@@ -418,15 +418,27 @@ export default function Admin() {
                           {new Date(h.created_at).toLocaleDateString('pt-BR')}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => toggleAuthorization(h.id, h.is_authorized)}
-                            className={h.is_authorized ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10' : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'}
-                          >
-                            {h.is_authorized ? <X className="h-4 w-4 mr-1" /> : <Check className="h-4 w-4 mr-1" />}
-                            {h.is_authorized ? 'Bloquear' : 'Autorizar'}
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleImpersonate(h)}
+                              className="text-[#d4af50] hover:text-[#e0c068] hover:bg-[#d4af50]/10"
+                              title="Entrar como Personal Banker"
+                            >
+                              <LogIn className="h-4 w-4 mr-1" />
+                              Entrar como
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => toggleAuthorization(h.id, h.is_authorized)}
+                              className={h.is_authorized ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10' : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'}
+                            >
+                              {h.is_authorized ? <X className="h-4 w-4 mr-1" /> : <Check className="h-4 w-4 mr-1" />}
+                              {h.is_authorized ? 'Bloquear' : 'Autorizar'}
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
