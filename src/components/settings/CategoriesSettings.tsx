@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -14,6 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Calculator, DollarSign } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { IconPicker, renderCategoryIcon } from '@/components/ui/icon-picker';
+import { formatBRL, parseBRL } from '@/lib/currency';
 
 type CategoryType = 'income' | 'expense';
 
@@ -128,7 +130,7 @@ export function CategoriesSettings() {
       }
 
       if (categoryId && formData.type === 'expense') {
-        const limit = parseFloat(formData.monthlyLimit) || 0;
+        const limit = parseBRL(formData.monthlyLimit) || 0;
         const pct = parseFloat(formData.budgetPercentage) || 0;
         await upsertBudget.mutateAsync({ category_id: categoryId, monthly_limit: limit, budget_percentage: pct });
       }
@@ -153,7 +155,7 @@ export function CategoriesSettings() {
   };
 
   const handleCalculateLimits = async () => {
-    const salary = parseFloat(salaryInput) || 0;
+    const salary = parseBRL(salaryInput) || 0;
     if (salary <= 0) {
       toast({ title: 'Informe o salário', description: 'Digite um valor de salário antes de calcular.', variant: 'destructive' });
       return;
@@ -195,7 +197,7 @@ export function CategoriesSettings() {
     }
   };
 
-  const salary = parseFloat(salaryInput) || 0;
+  const salary = parseBRL(salaryInput) || 0;
 
   // Group expense categories by budget_group
   const getCategoriesForGroup = (group: string) => expenseCategories.filter(c => c.budget_group === group);
@@ -243,14 +245,10 @@ export function CategoriesSettings() {
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1">
               <Label htmlFor="salary-input" className="sr-only">Salário</Label>
-              <Input
-                id="salary-input"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Ex: 10000.00"
-                value={salaryInput}
-                onChange={(e) => setSalaryInput(e.target.value)}
+              <CurrencyInput
+                value={parseBRL(salaryInput)}
+                onChange={(v) => setSalaryInput(String(v))}
+                placeholder="Ex: 10.000,00"
               />
             </div>
             <Button onClick={handleCalculateLimits} disabled={isCalculating}>
@@ -260,16 +258,16 @@ export function CategoriesSettings() {
           </div>
           {salary > 0 && (
             <div className="mt-4 p-3 rounded-lg bg-muted/50 text-sm space-y-1">
-              <p className="font-medium">Distribuição do salário (R$ {salary.toLocaleString('pt-BR')}):</p>
+              <p className="font-medium">Distribuição do salário ({formatBRL(salary)}):</p>
               {SALARY_GROUPS.map(g => (
                 <div key={g.key} className="flex justify-between text-muted-foreground">
                   <span>{g.percentage}% {g.label}</span>
-                  <span>R$ {getGroupTotal(g.key).toLocaleString('pt-BR')}</span>
+                  <span>{formatBRL(getGroupTotal(g.key))}</span>
                 </div>
               ))}
               <div className="flex justify-between font-semibold border-t pt-1 mt-1">
                 <span>100% Total</span>
-                <span>R$ {salary.toLocaleString('pt-BR')}</span>
+                <span>{formatBRL(salary)}</span>
               </div>
             </div>
           )}
@@ -372,15 +370,10 @@ export function CategoriesSettings() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="monthly-limit">Limite mensal (R$)</Label>
-                      <Input
-                        id="monthly-limit"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={formData.monthlyLimit}
-                        onChange={(e) => setFormData(prev => ({ ...prev, monthlyLimit: e.target.value }))}
+                      <Label htmlFor="monthly-limit">Limite mensal</Label>
+                      <CurrencyInput
+                        value={parseBRL(formData.monthlyLimit)}
+                        onChange={(v) => setFormData(prev => ({ ...prev, monthlyLimit: String(v) }))}
                       />
                     </div>
                   </div>

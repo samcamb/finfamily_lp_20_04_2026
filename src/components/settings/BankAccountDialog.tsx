@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useBankAccounts, BankAccount } from '@/hooks/usePaymentMethods';
@@ -31,7 +32,7 @@ export function BankAccountDialog({ open, onOpenChange, account, householdId }: 
   const { createAccount, updateAccount } = useBankAccounts();
   const isEditing = !!account;
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
 
@@ -79,7 +80,10 @@ export function BankAccountDialog({ open, onOpenChange, account, householdId }: 
           </div>
           <div className="space-y-2">
             <Label htmlFor="balance">Saldo atual</Label>
-            <Input id="balance" type="number" step="0.01" placeholder="0.00" {...register('balance')} />
+            <CurrencyInput
+              value={watch('balance') ?? 0}
+              onChange={(v) => setValue('balance', v, { shouldValidate: true })}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="balance_date">Data do saldo</Label>

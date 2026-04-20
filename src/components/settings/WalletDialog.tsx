@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
@@ -38,7 +39,7 @@ export function WalletDialog({ open, onOpenChange, wallet, householdId }: Wallet
   // Get children (users with 'child' role)
   const children = members.filter(m => getRoleForUser(m.id) === 'child');
 
-  const { register, handleSubmit, formState: { errors }, reset, control } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors }, reset, control, setValue, watch } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
 
@@ -95,7 +96,10 @@ export function WalletDialog({ open, onOpenChange, wallet, householdId }: Wallet
           
           <div className="space-y-2">
             <Label htmlFor="balance">Saldo atual</Label>
-            <Input id="balance" type="number" step="0.01" placeholder="0.00" {...register('balance')} />
+            <CurrencyInput
+              value={watch('balance') ?? 0}
+              onChange={(v) => setValue('balance', v, { shouldValidate: true })}
+            />
           </div>
 
           {children.length > 0 && (

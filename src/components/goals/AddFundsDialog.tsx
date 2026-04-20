@@ -7,10 +7,11 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { FinancialGoal } from '@/hooks/useFinancialGoals';
 import { CheckCircle2 } from 'lucide-react';
+import { formatBRL } from '@/lib/currency';
 
 interface AddFundsDialogProps {
   open: boolean;
@@ -21,33 +22,24 @@ interface AddFundsDialogProps {
 }
 
 export function AddFundsDialog({ open, onOpenChange, goal, onSave, isLoading }: AddFundsDialogProps) {
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number>(0);
 
   useEffect(() => {
     if (open) {
-      setAmount('');
+      setAmount(0);
     }
   }, [open]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!goal) return;
-    
-    const numericAmount = parseFloat(amount.replace(/[^\d.,]/g, '').replace(',', '.'));
-    if (numericAmount > 0) {
-      onSave(goal.id, numericAmount);
+
+    if (amount > 0) {
+      onSave(goal.id, amount);
     }
   };
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(value);
-  };
-
-  const numericAmount = parseFloat(amount.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
-  const newTotal = (goal?.current_amount || 0) + numericAmount;
+  const newTotal = (goal?.current_amount || 0) + amount;
   const willComplete = goal && newTotal >= goal.target_amount;
 
   return (
@@ -62,32 +54,25 @@ export function AddFundsDialog({ open, onOpenChange, goal, onSave, isLoading }: 
             Adicione um valor para a meta "{goal?.name}"
           </DialogDescription>
         </DialogHeader>
-        
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="amount">Quanto você guardou?</Label>
-            <Input
-              id="amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="R$ 500,00"
-              autoFocus
-              required
-            />
+            <CurrencyInput value={amount} onChange={setAmount} autoFocus />
           </div>
 
           <div className="p-4 rounded-lg bg-muted/50 space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Saldo atual:</span>
-              <span className="font-medium">{formatCurrency(goal?.current_amount || 0)}</span>
+              <span className="font-medium">{formatBRL(goal?.current_amount || 0)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Após guardar:</span>
-              <span className="font-medium text-success">{formatCurrency(newTotal)}</span>
+              <span className="font-medium text-success">{formatBRL(newTotal)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Meta:</span>
-              <span className="font-medium">{formatCurrency(goal?.target_amount || 0)}</span>
+              <span className="font-medium">{formatBRL(goal?.target_amount || 0)}</span>
             </div>
           </div>
 
@@ -109,7 +94,7 @@ export function AddFundsDialog({ open, onOpenChange, goal, onSave, isLoading }: 
             >
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" disabled={isLoading || numericAmount <= 0}>
+            <Button type="submit" className="flex-1" disabled={isLoading || amount <= 0}>
               {isLoading ? 'Salvando...' : 'Guardar'}
             </Button>
           </div>

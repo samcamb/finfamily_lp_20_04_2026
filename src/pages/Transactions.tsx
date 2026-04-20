@@ -15,6 +15,7 @@ import { Plus, ArrowRightLeft } from 'lucide-react';
 import { startOfMonth, endOfMonth, format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
+import { formatBRL, formatBRLCompact } from '@/lib/currency';
 
 export default function Transactions() {
   const [searchParams] = useSearchParams();
@@ -195,20 +196,20 @@ export default function Transactions() {
           </div>
         </div>
 
-        {/* Summary Cards */}
+        {/* Summary Cards — only realized values (is_paid=true, not a transfer, not credit card) */}
         <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <div className="rounded-xl border bg-card p-2 sm:p-4">
             <p className="text-[10px] sm:text-sm text-muted-foreground">Receitas</p>
-            <p className="text-sm sm:text-xl font-bold text-success">R$ {summary.income.toFixed(0)}</p>
+            <p className="text-sm sm:text-xl font-bold text-success">{formatBRLCompact(summary.income)}</p>
           </div>
           <div className="rounded-xl border bg-card p-2 sm:p-4">
             <p className="text-[10px] sm:text-sm text-muted-foreground">Despesas</p>
-            <p className="text-sm sm:text-xl font-bold text-destructive">R$ {summary.expense.toFixed(0)}</p>
+            <p className="text-sm sm:text-xl font-bold text-destructive">{formatBRLCompact(summary.expense)}</p>
           </div>
           <div className="rounded-xl border bg-card p-2 sm:p-4">
             <p className="text-[10px] sm:text-sm text-muted-foreground">Saldo</p>
             <p className={`text-sm sm:text-xl font-bold ${summary.balance >= 0 ? 'text-success' : 'text-destructive'}`}>
-              R$ {summary.balance.toFixed(0)}
+              {formatBRLCompact(summary.balance)}
             </p>
           </div>
         </div>

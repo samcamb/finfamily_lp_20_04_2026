@@ -290,9 +290,15 @@ export function useTransactions(filters: TransactionFilters) {
     }
   });
 
-  // Calculate summaries
+  // Calculate summaries — REALIZED values only (is_paid=true and not a transfer).
+  // Pending items appear in the list but never inflate Income/Expense/Balance KPIs.
+  // For credit cards, individual purchases are NOT counted (cartão's cash-flow is
+  // accounted for by invoice payments, not by purchases).
   const summary = transactions.reduce(
     (acc, t) => {
+      if (!t.is_paid) return acc;
+      if (t.is_transfer) return acc;
+      if (t.payment_method_type === 'credit_card') return acc;
       const amount = Number(t.amount);
       if (t.category?.type === 'income') {
         acc.income += amount;

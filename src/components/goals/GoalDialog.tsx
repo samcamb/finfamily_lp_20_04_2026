@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { Calendar } from '@/components/ui/calendar';
 import {
@@ -32,8 +33,8 @@ const COLOR_OPTIONS = ['#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#3B82F6', '#
 
 export function GoalDialog({ open, onOpenChange, goal, onSave, isLoading }: GoalDialogProps) {
   const [name, setName] = useState('');
-  const [targetAmount, setTargetAmount] = useState('');
-  const [currentAmount, setCurrentAmount] = useState('');
+  const [targetAmount, setTargetAmount] = useState<number>(0);
+  const [currentAmount, setCurrentAmount] = useState<number>(0);
   const [deadline, setDeadline] = useState<Date | undefined>();
   const [icon, setIcon] = useState('🎯');
   const [color, setColor] = useState('#8B5CF6');
@@ -43,15 +44,15 @@ export function GoalDialog({ open, onOpenChange, goal, onSave, isLoading }: Goal
   useEffect(() => {
     if (goal) {
       setName(goal.name);
-      setTargetAmount(goal.target_amount.toString());
-      setCurrentAmount(goal.current_amount.toString());
+      setTargetAmount(Number(goal.target_amount) || 0);
+      setCurrentAmount(Number(goal.current_amount) || 0);
       setDeadline(goal.deadline ? new Date(goal.deadline) : undefined);
       setIcon(goal.icon);
       setColor(goal.color);
     } else {
       setName('');
-      setTargetAmount('');
-      setCurrentAmount('');
+      setTargetAmount(0);
+      setCurrentAmount(0);
       setDeadline(undefined);
       setIcon('🎯');
       setColor('#8B5CF6');
@@ -60,11 +61,11 @@ export function GoalDialog({ open, onOpenChange, goal, onSave, isLoading }: Goal
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const data = {
       name,
-      target_amount: parseFloat(targetAmount.replace(/[^\d.,]/g, '').replace(',', '.')),
-      current_amount: currentAmount ? parseFloat(currentAmount.replace(/[^\d.,]/g, '').replace(',', '.')) : 0,
+      target_amount: targetAmount,
+      current_amount: currentAmount,
       deadline: deadline ? format(deadline, 'yyyy-MM-dd') : null,
       icon,
       color,
@@ -99,23 +100,12 @@ export function GoalDialog({ open, onOpenChange, goal, onSave, isLoading }: Goal
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="targetAmount">Valor Alvo</Label>
-              <Input
-                id="targetAmount"
-                value={targetAmount}
-                onChange={(e) => setTargetAmount(e.target.value)}
-                placeholder="R$ 15.000"
-                required
-              />
+              <CurrencyInput value={targetAmount} onChange={setTargetAmount} />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="currentAmount">Valor Inicial</Label>
-              <Input
-                id="currentAmount"
-                value={currentAmount}
-                onChange={(e) => setCurrentAmount(e.target.value)}
-                placeholder="R$ 0"
-              />
+              <CurrencyInput value={currentAmount} onChange={setCurrentAmount} />
             </div>
           </div>
 

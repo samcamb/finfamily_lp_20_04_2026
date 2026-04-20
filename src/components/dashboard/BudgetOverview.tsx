@@ -5,11 +5,16 @@ import { CategoryBudget } from '@/hooks/useCategoryBudgets';
 import { Category } from '@/hooks/useCategories';
 import { Transaction } from '@/hooks/useTransactions';
 import { Target } from 'lucide-react';
+import { formatBRLCompact } from '@/lib/currency';
+
+export type BudgetPaidFilter = 'all' | 'paid' | 'pending';
 
 interface BudgetOverviewProps {
   budgets: CategoryBudget[];
   categories: Category[];
   transactions: Transaction[];
+  /** Filter which transactions count toward category consumption. Default: 'all'. */
+  paidFilter?: BudgetPaidFilter;
 }
 
 const GROUP_ORDER = ['fixas', 'variaveis', 'investimentos', 'wishlist'];
@@ -20,11 +25,14 @@ const GROUP_LABELS: Record<string, string> = {
   wishlist: 'Wish List (10%)',
 };
 
-export function BudgetOverview({ budgets, categories, transactions }: BudgetOverviewProps) {
+export function BudgetOverview({ budgets, categories, transactions, paidFilter = 'all' }: BudgetOverviewProps) {
   if (budgets.length === 0) return null;
 
   const expenseByCategory = transactions.reduce((acc, t) => {
     if (t.category?.type === 'expense' && t.category_id) {
+      // Apply paid filter
+      if (paidFilter === 'paid' && !t.is_paid) return acc;
+      if (paidFilter === 'pending' && t.is_paid) return acc;
       acc[t.category_id] = (acc[t.category_id] || 0) + Number(t.amount);
     }
     return acc;
@@ -77,7 +85,7 @@ export function BudgetOverview({ budgets, categories, transactions }: BudgetOver
             <span className="font-medium">{item.category.name}</span>
           </div>
           <span className={`text-xs font-semibold ${color}`}>
-            R$ {item.spent.toFixed(0)} / R$ {item.budget.monthly_limit.toFixed(0)}
+            {formatBRLCompact(item.spent)} / {formatBRLCompact(item.budget.monthly_limit)}
           </span>
         </div>
         <Progress value={Math.min(item.pct, 100)} className={`h-2 ${progressColor}`} />

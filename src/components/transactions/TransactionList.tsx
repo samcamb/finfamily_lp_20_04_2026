@@ -23,6 +23,7 @@ import {
 import { useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { formatBRL } from '@/lib/currency';
 
 interface TransactionListProps {
   transactions: Transaction[];
@@ -243,7 +244,7 @@ export function TransactionList({ transactions, isLoading, onEdit, onDelete, onT
                   </TableCell>
                   <TableCell className="text-right">
                     <span className={`font-semibold ${transaction.category?.type === 'income' ? 'text-success' : 'text-destructive'}`}>
-                      {transaction.category?.type === 'income' ? '+' : '-'} R$ {Number(transaction.amount).toFixed(2)}
+                      {transaction.category?.type === 'income' ? '+' : '-'} {formatBRL(Number(transaction.amount))}
                     </span>
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
