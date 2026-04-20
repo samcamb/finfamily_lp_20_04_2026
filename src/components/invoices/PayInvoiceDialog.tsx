@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAllPaymentMethods } from '@/hooks/usePaymentMethods';
@@ -12,6 +13,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CreditCard, Wallet, Building2 } from 'lucide-react';
+import { formatBRL } from '@/lib/currency';
 
 interface PayInvoiceDialogProps {
   open: boolean;
@@ -31,7 +33,7 @@ interface PayInvoiceDialogProps {
 }
 
 export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDialogProps) {
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number>(0);
   const [sourceType, setSourceType] = useState<'bank_account' | 'wallet'>('bank_account');
   const [sourceId, setSourceId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -46,7 +48,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
 
   useEffect(() => {
     if (invoice) {
-      setAmount(remaining.toFixed(2));
+      setAmount(remaining);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice]);
@@ -80,7 +82,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
         paymentCategory = data;
       }
 
-      const paidValue = parseFloat(amount);
+      const paidValue = amount;
       const todayISO = new Date().toISOString().split('T')[0];
 
       // 1. Create the expense transaction in source bank/wallet
@@ -129,7 +131,7 @@ export function PayInvoiceDialog({ open, onOpenChange, invoice }: PayInvoiceDial
       queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
 
       const isFull = paidValue >= remaining - 0.01;
-      toast.success(isFull ? 'Fatura paga com sucesso!' : `Pagamento parcial de R$ ${paidValue.toFixed(2)} registrado`);
+      toast.success(isFull ? 'Fatura paga com sucesso!' : `Pagamento parcial de ${formatBRL(paidValue)} registrado`);
       onOpenChange(false);
     } catch (err) {
       console.error('Pay invoice error:', err);

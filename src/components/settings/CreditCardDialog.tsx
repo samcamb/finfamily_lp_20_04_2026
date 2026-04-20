@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useCreditCards, CreditCard } from '@/hooks/usePaymentMethods';
@@ -32,7 +33,7 @@ export function CreditCardDialog({ open, onOpenChange, card, householdId }: Cred
   const { createCard, updateCard } = useCreditCards();
   const isEditing = !!card;
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
 
@@ -80,7 +81,10 @@ export function CreditCardDialog({ open, onOpenChange, card, householdId }: Cred
           </div>
           <div className="space-y-2">
             <Label htmlFor="credit_limit">Limite de crédito</Label>
-            <Input id="credit_limit" type="number" step="0.01" placeholder="5000.00" {...register('credit_limit')} />
+            <CurrencyInput
+              value={watch('credit_limit') ?? 0}
+              onChange={(v) => setValue('credit_limit', v, { shouldValidate: true })}
+            />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

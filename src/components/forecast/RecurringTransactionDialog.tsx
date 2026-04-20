@@ -4,6 +4,7 @@ import { CalendarIcon, Building2, CreditCard, Wallet, Users } from 'lucide-react
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/ui/currency-input';
 import { Label } from '@/components/ui/label';
 import { Calendar } from '@/components/ui/calendar';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -50,7 +51,7 @@ export function RecurringTransactionDialog({
   const { profile } = useAuth();
   
   const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number>(0);
   const [type, setType] = useState<'income' | 'expense'>(defaultType);
   const [frequency, setFrequency] = useState<'monthly' | 'weekly' | 'yearly'>('monthly');
   const [dayOfMonth, setDayOfMonth] = useState('1');
@@ -68,7 +69,7 @@ export function RecurringTransactionDialog({
   useEffect(() => {
     if (transaction) {
       setName(transaction.name);
-      setAmount(transaction.amount.toString());
+      setAmount(Number(transaction.amount) || 0);
       setType(transaction.type);
       setFrequency(transaction.frequency);
       setDayOfMonth(transaction.day_of_month.toString());
@@ -82,7 +83,7 @@ export function RecurringTransactionDialog({
       setUpdateFutureTransactions(true);
     } else {
       setName('');
-      setAmount('');
+      setAmount(0);
       setType(defaultType);
       setFrequency('monthly');
       setDayOfMonth('1');
@@ -102,7 +103,7 @@ export function RecurringTransactionDialog({
     
     const data = {
       name,
-      amount: parseFloat(amount.replace(/[^\d.,]/g, '').replace(',', '.')),
+      amount,
       type,
       frequency,
       day_of_month: parseInt(dayOfMonth),
@@ -177,13 +178,7 @@ export function RecurringTransactionDialog({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label htmlFor="amount">Valor</Label>
-            <Input
-              id="amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="R$ 3.000"
-              required
-            />
+            <CurrencyInput value={amount} onChange={setAmount} />
           </div>
 
           <div className="space-y-2">
