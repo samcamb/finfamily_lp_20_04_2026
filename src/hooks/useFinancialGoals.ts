@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { differenceInMonths } from 'date-fns';
 
 export interface FinancialGoal {
@@ -14,6 +15,7 @@ export interface FinancialGoal {
   status: 'active' | 'completed' | 'paused';
   household_id: string;
   created_by: string | null;
+  acted_by_admin_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -38,7 +40,6 @@ export interface UpdateGoalData {
   status?: 'active' | 'completed' | 'paused';
 }
 
-// Helper functions for calculations
 export function calculateProgress(current: number, target: number): number {
   if (target <= 0) return 0;
   return Math.min((current / target) * 100, 100);
@@ -55,43 +56,44 @@ export function calculateMonthlyEffort(current: number, target: number, deadline
   if (remaining <= 0) return 0;
   
   const months = calculateMonthsRemaining(deadline);
-  if (months <= 0) return remaining; // If deadline passed, show full remaining amount
+  if (months <= 0) return remaining;
   
   return remaining / months;
 }
 
 export function useFinancialGoals() {
   const { profile } = useAuth();
+  const { effectiveHouseholdId, effectiveProfileId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
-  const householdId = profile?.household_id;
 
   const goalsQuery = useQuery({
-    queryKey: ['financial-goals', householdId],
+    queryKey: ['financial-goals', effectiveHouseholdId],
     queryFn: async () => {
-      if (!householdId) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('financial_goals')
         .select('*')
-        .eq('household_id', householdId)
+        .eq('household_id', effectiveHouseholdId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
       return data as FinancialGoal[];
     },
-    enabled: !!householdId,
+    enabled: !!effectiveHouseholdId,
   });
 
   const createGoal = useMutation({
     mutationFn: async (goalData: CreateGoalData & { created_by?: string }) => {
-      if (!householdId) throw new Error('No household');
+      if (!effectiveHouseholdId) throw new Error('No household');
       
       const { data, error } = await supabase
         .from('financial_goals')
         .insert({
           ...goalData,
-          household_id: householdId,
-          created_by: goalData.created_by || profile?.id,
+          household_id: effectiveHouseholdId,
+          created_by: goalData.created_by || effectiveProfileId || profile?.id,
+          acted_by_admin_id: actedByAdminId,
         })
         .select()
         .single();
@@ -100,15 +102,17 @@ export function useFinancialGoals() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['financial-goals'] });
     },
   });
 
   const updateGoal = useMutation({
     mutationFn: async ({ id, ...updates }: UpdateGoalData) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('financial_goals')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();
@@ -117,13 +121,12 @@ export function useFinancialGoals() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['financial-goals'] });
     },
   });
 
   const addFunds = useMutation({
     mutationFn: async ({ goalId, amount }: { goalId: string; amount: number }) => {
-      // Get current goal
       const { data: goal, error: fetchError } = await supabase
         .from('financial_goals')
         .select('current_amount, target_amount')
@@ -135,12 +138,15 @@ export function useFinancialGoals() {
       const newAmount = (goal.current_amount || 0) + amount;
       const newStatus = newAmount >= goal.target_amount ? 'completed' : 'active';
 
+      const patch: any = { 
+        current_amount: newAmount,
+        status: newStatus,
+      };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
+
       const { data, error } = await supabase
         .from('financial_goals')
-        .update({ 
-          current_amount: newAmount,
-          status: newStatus,
-        })
+        .update(patch)
         .eq('id', goalId)
         .select()
         .single();
@@ -149,7 +155,7 @@ export function useFinancialGoals() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['financial-goals'] });
     },
   });
 
@@ -163,7 +169,7 @@ export function useFinancialGoals() {
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['financial-goals', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['financial-goals'] });
     },
   });
 

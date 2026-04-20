@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export interface CategoryBudget {
   id: string;
@@ -13,26 +13,26 @@ export interface CategoryBudget {
 }
 
 export function useCategoryBudgets() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: budgets = [], isLoading } = useQuery({
-    queryKey: ['category_budgets', profile?.household_id],
+    queryKey: ['category_budgets', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       const { data, error } = await supabase
         .from('category_budgets')
         .select('*')
-        .eq('household_id', profile.household_id);
+        .eq('household_id', effectiveHouseholdId);
       if (error) throw error;
       return data as CategoryBudget[];
     },
-    enabled: !!profile?.household_id,
+    enabled: !!effectiveHouseholdId,
   });
 
   const upsertBudget = useMutation({
     mutationFn: async ({ category_id, monthly_limit, budget_percentage }: { category_id: string; monthly_limit: number; budget_percentage?: number }) => {
-      if (!profile?.household_id) throw new Error('No household');
+      if (!effectiveHouseholdId) throw new Error('No household');
       const existing = budgets.find(b => b.category_id === category_id);
       if (monthly_limit <= 0 && (!budget_percentage || budget_percentage <= 0)) {
         if (existing) {
@@ -43,6 +43,7 @@ export function useCategoryBudgets() {
       }
       const payload: any = { monthly_limit };
       if (budget_percentage !== undefined) payload.budget_percentage = budget_percentage;
+      if (actedByAdminId) payload.acted_by_admin_id = actedByAdminId;
       
       if (existing) {
         const { error } = await supabase
@@ -53,7 +54,7 @@ export function useCategoryBudgets() {
       } else {
         const { error } = await supabase
           .from('category_budgets')
-          .insert({ category_id, household_id: profile.household_id, ...payload });
+          .insert({ category_id, household_id: effectiveHouseholdId, ...payload });
         if (error) throw error;
       }
     },

@@ -1,7 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { addMonths, addWeeks, addYears, format, startOfMonth, endOfMonth, endOfYear } from 'date-fns';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
+import { addMonths, addWeeks, addYears, format, startOfMonth, endOfMonth } from 'date-fns';
 
 export interface RecurringTransaction {
   id: string;
@@ -18,6 +19,7 @@ export interface RecurringTransaction {
   is_active: boolean;
   household_id: string;
   created_by: string | null;
+  acted_by_admin_id: string | null;
   created_at: string;
   updated_at: string;
   year?: number;
@@ -64,32 +66,31 @@ export interface MonthlyForecast {
 
 export function useRecurringTransactions() {
   const { profile } = useAuth();
+  const { effectiveHouseholdId, effectiveProfileId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
-  const householdId = profile?.household_id;
 
   const recurringQuery = useQuery({
-    queryKey: ['recurring-transactions', householdId],
+    queryKey: ['recurring-transactions', effectiveHouseholdId],
     queryFn: async () => {
-      if (!householdId) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('recurring_transactions')
         .select('*')
-        .eq('household_id', householdId)
+        .eq('household_id', effectiveHouseholdId)
         .order('type', { ascending: true })
         .order('name', { ascending: true });
 
       if (error) throw error;
       return data as RecurringTransaction[];
     },
-    enabled: !!householdId,
+    enabled: !!effectiveHouseholdId,
   });
 
-  // Fetch future transactions (single, non-recurring) for forecast integration
   const futureTransactionsQuery = useQuery({
-    queryKey: ['future-transactions', householdId],
+    queryKey: ['future-transactions', effectiveHouseholdId],
     queryFn: async () => {
-      if (!householdId) return [];
+      if (!effectiveHouseholdId) return [];
       
       const today = format(new Date(), 'yyyy-MM-dd');
       
@@ -99,35 +100,32 @@ export function useRecurringTransactions() {
           *,
           category:categories(id, name, icon, type)
         `)
-        .eq('household_id', householdId)
+        .eq('household_id', effectiveHouseholdId)
         .gt('date', today)
         .order('date', { ascending: true });
 
       if (error) throw error;
       return data;
     },
-    enabled: !!householdId,
+    enabled: !!effectiveHouseholdId,
   });
 
-  // Generate transactions for a recurring transaction until end of year (or next year if Nov/Dec)
   const generateTransactionsForRecurring = async (
     recurringId: string,
     data: CreateRecurringData
   ) => {
-    if (!householdId) return 0;
+    if (!effectiveHouseholdId) return 0;
     
     const startDate = data.start_date ? new Date(data.start_date) : new Date();
     const dayOfMonth = data.day_of_month || startDate.getDate();
     const currentYear = startDate.getFullYear();
     
-    // Se criar em Nov/Dez, gera até dezembro do próximo ano
     const generateUntilYear = startDate.getMonth() >= 10 ? currentYear + 1 : currentYear;
-    const endDate = new Date(generateUntilYear, 11, 31); // 31 de dezembro
+    const endDate = new Date(generateUntilYear, 11, 31);
     
     const transactions: any[] = [];
     let currentDate = new Date(startDate.getFullYear(), startDate.getMonth(), dayOfMonth);
     
-    // Se o dia já passou neste mês, começa do próximo
     if (currentDate < startDate) {
       currentDate = addMonths(currentDate, 1);
     }
@@ -138,8 +136,9 @@ export function useRecurringTransactions() {
         description: data.name,
         date: format(currentDate, 'yyyy-MM-dd'),
         category_id: data.category_id,
-        household_id: householdId,
-        created_by_profile_id: data.created_by || profile?.id,
+        household_id: effectiveHouseholdId,
+        created_by_profile_id: data.created_by || effectiveProfileId || profile?.id,
+        acted_by_admin_id: actedByAdminId,
         payment_method_id: data.payment_method_id,
         payment_method_type: data.payment_method_type,
         is_paid: false,
@@ -148,9 +147,8 @@ export function useRecurringTransactions() {
       
       if (data.frequency === 'monthly') {
         currentDate = addMonths(currentDate, 1);
-        // Handle months with fewer days
         if (currentDate.getDate() !== dayOfMonth) {
-          currentDate.setDate(0); // Last day of previous month
+          currentDate.setDate(0);
         }
       } else if (data.frequency === 'weekly') {
         currentDate = addWeeks(currentDate, 1);
@@ -175,7 +173,7 @@ export function useRecurringTransactions() {
       data: CreateRecurringData & { created_by?: string }; 
       generateTransactions?: boolean 
     }) => {
-      if (!householdId) throw new Error('No household');
+      if (!effectiveHouseholdId) throw new Error('No household');
       
       const currentYear = new Date().getFullYear();
       
@@ -183,8 +181,9 @@ export function useRecurringTransactions() {
         .from('recurring_transactions')
         .insert({
           ...data,
-          household_id: householdId,
-          created_by: data.created_by || profile?.id,
+          household_id: effectiveHouseholdId,
+          created_by: data.created_by || effectiveProfileId || profile?.id,
+          acted_by_admin_id: actedByAdminId,
           year: currentYear,
         })
         .select()
@@ -192,7 +191,6 @@ export function useRecurringTransactions() {
 
       if (error) throw error;
       
-      // Generate transactions if requested (for all frequencies)
       let transactionsCreated = 0;
       if (generateTransactions) {
         transactionsCreated = await generateTransactionsForRecurring(result.id, data) || 0;
@@ -201,8 +199,8 @@ export function useRecurringTransactions() {
       return { ...result, transactionsCreated };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
-      queryClient.invalidateQueries({ queryKey: ['future-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', effectiveHouseholdId] });
+      queryClient.invalidateQueries({ queryKey: ['future-transactions', effectiveHouseholdId] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
     },
   });
@@ -213,16 +211,17 @@ export function useRecurringTransactions() {
       updateFutureTransactions = false,
       ...updates 
     }: UpdateRecurringData & { updateFutureTransactions?: boolean }) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('recurring_transactions')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();
 
       if (error) throw error;
       
-      // Update future unpaid transactions if requested
       if (updateFutureTransactions) {
         const today = format(new Date(), 'yyyy-MM-dd');
         const updateData: any = {};
@@ -232,6 +231,7 @@ export function useRecurringTransactions() {
         if (updates.category_id !== undefined) updateData.category_id = updates.category_id;
         if (updates.payment_method_id !== undefined) updateData.payment_method_id = updates.payment_method_id;
         if (updates.payment_method_type !== undefined) updateData.payment_method_type = updates.payment_method_type;
+        if (actedByAdminId) updateData.acted_by_admin_id = actedByAdminId;
         
         if (Object.keys(updateData).length > 0) {
           await supabase
@@ -246,8 +246,8 @@ export function useRecurringTransactions() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
-      queryClient.invalidateQueries({ queryKey: ['future-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', effectiveHouseholdId] });
+      queryClient.invalidateQueries({ queryKey: ['future-transactions', effectiveHouseholdId] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
     },
   });
@@ -262,13 +262,12 @@ export function useRecurringTransactions() {
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
-      queryClient.invalidateQueries({ queryKey: ['future-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', effectiveHouseholdId] });
+      queryClient.invalidateQueries({ queryKey: ['future-transactions', effectiveHouseholdId] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
     },
   });
 
-  // Copy recurring transactions to next year
   const copyToNextYear = useMutation({
     mutationFn: async ({
       transactionIds,
@@ -279,7 +278,7 @@ export function useRecurringTransactions() {
       targetYear: number;
       adjustmentPercent?: number;
     }) => {
-      if (!householdId) throw new Error('No household');
+      if (!effectiveHouseholdId) throw new Error('No household');
       
       const transactions = recurringQuery.data ?? [];
       const toCopy = transactions.filter(t => transactionIds.includes(t.id));
@@ -290,7 +289,7 @@ export function useRecurringTransactions() {
       
       const newTransactions = toCopy.map(t => ({
         name: t.name,
-        amount: Math.round(t.amount * multiplier * 100) / 100, // Round to 2 decimals
+        amount: Math.round(t.amount * multiplier * 100) / 100,
         type: t.type,
         frequency: t.frequency,
         day_of_month: t.day_of_month,
@@ -300,8 +299,9 @@ export function useRecurringTransactions() {
         start_date: format(new Date(targetYear, 0, 1), 'yyyy-MM-dd'),
         end_date: null,
         is_active: true,
-        household_id: householdId,
+        household_id: effectiveHouseholdId,
         created_by: t.created_by,
+        acted_by_admin_id: actedByAdminId,
         year: targetYear,
       }));
 
@@ -312,7 +312,6 @@ export function useRecurringTransactions() {
 
       if (error) throw error;
 
-      // Generate transactions for each new recurring
       let totalTransactionsCreated = 0;
       for (const newRec of data) {
         const original = toCopy.find(t => t.name === newRec.name);
@@ -339,13 +338,12 @@ export function useRecurringTransactions() {
       };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', householdId] });
-      queryClient.invalidateQueries({ queryKey: ['future-transactions', householdId] });
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions', effectiveHouseholdId] });
+      queryClient.invalidateQueries({ queryKey: ['future-transactions', effectiveHouseholdId] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
     },
   });
 
-  // Generate forecast for the next N months
   const generateForecast = (months: number = 12, initialBalance: number = 0): MonthlyForecast[] => {
     const transactions = recurringQuery.data ?? [];
     const futureTransactions = futureTransactionsQuery.data ?? [];
@@ -364,14 +362,12 @@ export function useRecurringTransactions() {
       let income = 0;
       let expenses = 0;
       
-      // Add recurring transactions
       activeTransactions.forEach(t => {
         const startDate = new Date(t.start_date);
         const endDate = t.end_date ? new Date(t.end_date) : null;
         
-        // Check if transaction is active in this month
-        if (startDate > monthEnd) return; // Hasn't started yet
-        if (endDate && endDate < monthStart) return; // Already ended
+        if (startDate > monthEnd) return;
+        if (endDate && endDate < monthStart) return;
         
         let occurrences = 0;
         
@@ -380,10 +376,9 @@ export function useRecurringTransactions() {
             occurrences = 1;
             break;
           case 'weekly':
-            occurrences = 4; // Approximate
+            occurrences = 4;
             break;
           case 'yearly':
-            // Only count if this is the month of the start date
             if (targetDate.getMonth() === startDate.getMonth()) {
               occurrences = 1;
             }
@@ -399,7 +394,6 @@ export function useRecurringTransactions() {
         }
       });
 
-      // Add single future transactions for this month
       futureTransactions.forEach(t => {
         const transactionDate = new Date(t.date);
         if (transactionDate >= monthStart && transactionDate <= monthEnd) {

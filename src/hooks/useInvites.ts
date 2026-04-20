@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export interface Invite {
   id: string;
@@ -15,30 +16,30 @@ export interface Invite {
 
 export function useInvites() {
   const { profile } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: invites = [], isLoading } = useQuery({
-    queryKey: ['invites', profile?.household_id],
+    queryKey: ['invites', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('invites')
         .select('*')
-        .eq('household_id', profile.household_id)
+        .eq('household_id', effectiveHouseholdId)
         .order('created_at', { ascending: false });
       
       if (error) throw error;
       return data as Invite[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createInvite = useMutation({
     mutationFn: async (email: string) => {
-      if (!profile?.household_id) throw new Error('Household não encontrado');
+      if (!effectiveHouseholdId) throw new Error('Household não encontrado');
       
-      // Generate a unique 8-character code
       const code = Math.random().toString(36).substring(2, 10).toUpperCase();
       
       const { data, error } = await supabase
@@ -46,9 +47,10 @@ export function useInvites() {
         .insert({
           email: email.toLowerCase().trim(),
           code,
-          household_id: profile.household_id,
-          invited_by: profile.id,
-        })
+          household_id: effectiveHouseholdId,
+          invited_by: profile?.id || '',
+          acted_by_admin_id: actedByAdminId,
+        } as any)
         .select()
         .single();
       
@@ -98,7 +100,6 @@ export function useInviteCode() {
     return data as Invite | null;
   };
 
-  // Função que aguarda o perfil ser criado pelo trigger
   const waitForProfile = async (userId: string, maxAttempts = 10): Promise<boolean> => {
     for (let i = 0; i < maxAttempts; i++) {
       const { data } = await supabase
@@ -114,13 +115,11 @@ export function useInviteCode() {
   };
 
   const acceptInvite = async (inviteId: string, userId: string, userEmail: string) => {
-    // 1. Aguardar o perfil ser criado pelo trigger
     const profileExists = await waitForProfile(userId);
     if (!profileExists) {
       throw new Error('Perfil não foi criado. Tente novamente.');
     }
 
-    // 2. Buscar o convite para pegar o household_id
     const { data: invite, error: fetchError } = await supabase
       .from('invites')
       .select('household_id')
@@ -129,7 +128,6 @@ export function useInviteCode() {
     
     if (fetchError || !invite) throw new Error('Convite não encontrado');
 
-    // 3. Atualizar o perfil do usuário com o household_id
     const { error: profileError } = await supabase
       .from('profiles')
       .update({ household_id: invite.household_id })
@@ -137,14 +135,12 @@ export function useInviteCode() {
     
     if (profileError) throw profileError;
 
-    // 4. Adicionar role de membro
     const { error: roleError } = await supabase
       .from('user_roles')
       .insert({ user_id: userId, role: 'member' });
     
     if (roleError) throw roleError;
 
-    // 5. Marcar convite como aceito (usando a nova política RLS por email)
     const { error: updateError } = await supabase
       .from('invites')
       .update({ status: 'accepted' })
@@ -152,7 +148,6 @@ export function useInviteCode() {
     
     if (updateError) {
       console.warn('Não foi possível marcar convite como aceito:', updateError.message);
-      // Não lançar erro aqui - o mais importante (household_id e role) já foi feito
     }
   };
 

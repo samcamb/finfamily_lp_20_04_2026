@@ -15,11 +15,14 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   isLoading: boolean;
+  isSuperAdmin: boolean;
   signUp: (email: string, password: string, firstName?: string) => Promise<{ error: Error | null; data: { user: User | null } | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
+
+const SUPER_ADMIN_EMAILS = ['samucambui@gmail.com', 'mylla@myllamagalhaes.com.br'];
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -111,12 +114,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const isSuperAdmin = !!user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase());
+
   return (
     <AuthContext.Provider value={{
       user,
       session,
       profile,
       isLoading,
+      isSuperAdmin,
       signUp,
       signIn,
       signOut,

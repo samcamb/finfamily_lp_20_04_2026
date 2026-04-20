@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export interface BankAccount {
   id: string;
@@ -42,33 +42,33 @@ export type PaymentMethod =
   | { type: 'wallet'; data: Wallet };
 
 export function useBankAccounts() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: accounts = [], isLoading } = useQuery({
-    queryKey: ['bank_accounts', profile?.household_id],
+    queryKey: ['bank_accounts', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('bank_accounts')
         .select('*')
-        .eq('household_id', profile.household_id)
+        .eq('household_id', effectiveHouseholdId)
         .order('name');
       
       if (error) throw error;
       return data as BankAccount[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createAccount = useMutation({
     mutationFn: async (account: Omit<BankAccount, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
-      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+      if (!effectiveHouseholdId) throw new Error('Aguarde o carregamento da família e tente novamente.');
 
       const { data, error } = await supabase
         .from('bank_accounts')
-        .insert({ ...account, household_id: profile.household_id })
+        .insert({ ...account, household_id: effectiveHouseholdId, acted_by_admin_id: actedByAdminId })
         .select()
         .single();
       
@@ -80,9 +80,11 @@ export function useBankAccounts() {
 
   const updateAccount = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<BankAccount> & { id: string }) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('bank_accounts')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();
@@ -105,33 +107,33 @@ export function useBankAccounts() {
 }
 
 export function useCreditCards() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: cards = [], isLoading } = useQuery({
-    queryKey: ['credit_cards', profile?.household_id],
+    queryKey: ['credit_cards', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('credit_cards')
         .select('*')
-        .eq('household_id', profile.household_id)
+        .eq('household_id', effectiveHouseholdId)
         .order('name');
       
       if (error) throw error;
       return data as CreditCard[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createCard = useMutation({
     mutationFn: async (card: Omit<CreditCard, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
-      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+      if (!effectiveHouseholdId) throw new Error('Aguarde o carregamento da família e tente novamente.');
 
       const { data, error } = await supabase
         .from('credit_cards')
-        .insert({ ...card, household_id: profile.household_id })
+        .insert({ ...card, household_id: effectiveHouseholdId, acted_by_admin_id: actedByAdminId })
         .select()
         .single();
       
@@ -143,9 +145,11 @@ export function useCreditCards() {
 
   const updateCard = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<CreditCard> & { id: string }) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('credit_cards')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();
@@ -168,33 +172,33 @@ export function useCreditCards() {
 }
 
 export function useWallets() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId, actedByAdminId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: wallets = [], isLoading } = useQuery({
-    queryKey: ['wallets', profile?.household_id],
+    queryKey: ['wallets', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       const { data, error } = await supabase
         .from('wallets')
         .select('*')
-        .eq('household_id', profile.household_id)
+        .eq('household_id', effectiveHouseholdId)
         .order('name');
       
       if (error) throw error;
       return data as Wallet[];
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createWallet = useMutation({
     mutationFn: async (wallet: Omit<Wallet, 'id' | 'created_at' | 'updated_at' | 'household_id'> & { household_id?: string }) => {
-      if (!profile?.household_id) throw new Error('Aguarde o carregamento da família e tente novamente.');
+      if (!effectiveHouseholdId) throw new Error('Aguarde o carregamento da família e tente novamente.');
 
       const { data, error } = await supabase
         .from('wallets')
-        .insert({ ...wallet, household_id: profile.household_id })
+        .insert({ ...wallet, household_id: effectiveHouseholdId, acted_by_admin_id: actedByAdminId })
         .select()
         .single();
       
@@ -206,9 +210,11 @@ export function useWallets() {
 
   const updateWallet = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<Wallet> & { id: string }) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('wallets')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();

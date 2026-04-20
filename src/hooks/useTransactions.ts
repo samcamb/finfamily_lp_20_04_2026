@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, addMonths, addYears, format } from 'date-fns';
 
 export type PeriodFilter = 
@@ -23,6 +24,7 @@ export interface Transaction {
   category_id: string | null;
   household_id: string;
   created_by_profile_id: string | null;
+  acted_by_admin_id: string | null;
   receipt_url: string | null;
   payment_method_id: string | null;
   payment_method_type: 'bank_account' | 'credit_card' | 'wallet' | null;
@@ -104,15 +106,16 @@ function getDateRange(period: PeriodFilter, startDate?: string, endDate?: string
 }
 
 export function useTransactions(filters: TransactionFilters) {
-  const { profile, user } = useAuth();
+  const { user } = useAuth();
+  const { effectiveHouseholdId, effectiveProfileId, actedByAdminId, isImpersonating } = useEffectiveHousehold();
   const { isChild, canViewPaymentMethod } = usePermissions();
   const queryClient = useQueryClient();
   const dateRange = getDateRange(filters.period, filters.startDate, filters.endDate);
 
   const { data: transactions = [], isLoading, error } = useQuery({
-    queryKey: ['transactions', profile?.household_id, filters, isChild],
+    queryKey: ['transactions', effectiveHouseholdId, filters, isChild],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
       
       let query = supabase
         .from('transactions')
@@ -121,7 +124,7 @@ export function useTransactions(filters: TransactionFilters) {
           category:categories(id, name, icon, type),
           profile:profiles!transactions_created_by_profile_id_fkey(id, first_name, avatar_url)
         `)
-        .eq('household_id', profile.household_id);
+        .eq('household_id', effectiveHouseholdId);
 
       // Apply date filters by invoice_date (cash-flow impact date)
       if (dateRange) {
@@ -144,19 +147,17 @@ export function useTransactions(filters: TransactionFilters) {
       
       let result = data as Transaction[];
       
-      // If user is a child, filter transactions to only show those from payment methods they can view
-      if (isChild && user?.id) {
+      // If user is a child (and not impersonating), filter by viewable payment methods
+      if (isChild && user?.id && !isImpersonating) {
         result = result.filter(t => {
-          // If no payment method, still show (e.g. older transactions)
           if (!t.payment_method_type || !t.payment_method_id) return true;
-          // Check if child can view this payment method
           return canViewPaymentMethod(t.payment_method_type, t.payment_method_id);
         });
       }
       
       return result;
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createTransaction = useMutation({
@@ -171,7 +172,7 @@ export function useTransactions(filters: TransactionFilters) {
       is_paid?: boolean;
       installment_total?: number;
     }) => {
-      if (!profile?.household_id || !profile?.id) {
+      if (!effectiveHouseholdId) {
         throw new Error('User not associated with a household');
       }
 
@@ -189,8 +190,9 @@ export function useTransactions(filters: TransactionFilters) {
           
           transactions.push({
             ...baseTransaction,
-            household_id: profile.household_id,
-            created_by_profile_id: profile.id,
+            household_id: effectiveHouseholdId,
+            created_by_profile_id: effectiveProfileId,
+            acted_by_admin_id: actedByAdminId,
             installment_number: i + 1,
             installment_total,
           installment_group_id: installmentGroupId,
@@ -216,8 +218,9 @@ export function useTransactions(filters: TransactionFilters) {
         .from('transactions')
         .insert({
           ...baseTransaction,
-          household_id: profile.household_id,
-          created_by_profile_id: profile.id,
+          household_id: effectiveHouseholdId,
+          created_by_profile_id: effectiveProfileId,
+          acted_by_admin_id: actedByAdminId,
           // Credit card purchases are unpaid until the invoice is paid; this is what
           // makes the available limit shrink and recover correctly.
           is_paid: transaction.payment_method_type === 'credit_card'
@@ -239,9 +242,11 @@ export function useTransactions(filters: TransactionFilters) {
 
   const updateTransaction = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<Transaction> & { id: string }) => {
+      const patch: any = { ...updates };
+      if (actedByAdminId) patch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('transactions')
-        .update(updates)
+        .update(patch)
         .eq('id', id)
         .select()
         .single();
@@ -258,9 +263,11 @@ export function useTransactions(filters: TransactionFilters) {
 
   const updateInstallmentGroup = useMutation({
     mutationFn: async ({ groupId, patch }: { groupId: string; patch: Partial<Transaction> }) => {
+      const fullPatch: any = { ...patch };
+      if (actedByAdminId) fullPatch.acted_by_admin_id = actedByAdminId;
       const { data, error } = await supabase
         .from('transactions')
-        .update(patch as any)
+        .update(fullPatch)
         .eq('installment_group_id', groupId)
         .select();
 

@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export function usePendingTransactions() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
 
   const { data: pendingTransactions = [], isLoading } = useQuery({
-    queryKey: ['pending-transactions', profile?.household_id],
+    queryKey: ['pending-transactions', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return [];
+      if (!effectiveHouseholdId) return [];
 
       const { data, error } = await supabase
         .from('transactions')
@@ -22,7 +22,7 @@ export function usePendingTransactions() {
           created_by_profile_id,
           category:categories(id, name, type, icon)
         `)
-        .eq('household_id', profile.household_id)
+        .eq('household_id', effectiveHouseholdId)
         .eq('is_paid', false)
         .eq('is_transfer', false)
         .order('date', { ascending: true });
@@ -30,7 +30,7 @@ export function usePendingTransactions() {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!profile?.household_id,
+    enabled: !!effectiveHouseholdId,
   });
 
   const totalPending = pendingTransactions.reduce((sum, t) => {

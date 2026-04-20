@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export function useAccountBalances() {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
 
   const { data: balanceMap = {}, isLoading } = useQuery({
-    queryKey: ['account-balances', profile?.household_id],
+    queryKey: ['account-balances', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return {};
+      if (!effectiveHouseholdId) return {};
 
       const map: Record<string, number> = {};
       let from = 0;
@@ -18,7 +18,7 @@ export function useAccountBalances() {
         const { data, error } = await supabase
           .from('transactions')
           .select('amount, payment_method_id, payment_method_type, is_paid, category:categories(type)')
-          .eq('household_id', profile.household_id)
+          .eq('household_id', effectiveHouseholdId)
           .eq('is_paid', true)
           .eq('is_transfer', false)
           .not('payment_method_id', 'is', null)
@@ -30,8 +30,6 @@ export function useAccountBalances() {
         for (const t of data) {
           const pmId = t.payment_method_id;
           if (!pmId) continue;
-          // Bank/wallet only — credit card cash-flow is handled by invoice payments,
-          // not by individual purchases.
           if (t.payment_method_type !== 'bank_account' && t.payment_method_type !== 'wallet') continue;
 
           if (!map[pmId]) map[pmId] = 0;
@@ -52,7 +50,7 @@ export function useAccountBalances() {
 
       return map;
     },
-    enabled: !!profile?.household_id,
+    enabled: !!effectiveHouseholdId,
   });
 
   return { balanceMap, isLoading };

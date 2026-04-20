@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 
 export interface Household {
   id: string;
@@ -28,23 +29,24 @@ const DEFAULT_CATEGORIES = [
 
 export function useHousehold() {
   const { profile } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
   const queryClient = useQueryClient();
 
   const { data: household, isLoading, error } = useQuery({
-    queryKey: ['household', profile?.household_id],
+    queryKey: ['household', effectiveHouseholdId],
     queryFn: async () => {
-      if (!profile?.household_id) return null;
+      if (!effectiveHouseholdId) return null;
       
       const { data, error } = await supabase
         .from('households')
         .select('*')
-        .eq('id', profile.household_id)
+        .eq('id', effectiveHouseholdId)
         .maybeSingle();
       
       if (error) throw error;
       return data as Household | null;
     },
-    enabled: !!profile?.household_id
+    enabled: !!effectiveHouseholdId
   });
 
   const createHousehold = useMutation({
@@ -64,7 +66,6 @@ export function useHousehold() {
       
       if (profileError) throw profileError;
 
-      // Use upsert to avoid duplicate role errors
       await supabase
         .from('user_roles')
         .upsert(
@@ -72,10 +73,8 @@ export function useHousehold() {
           { onConflict: 'user_id' }
         );
 
-      // Small delay to ensure profile update is visible to RLS
       await new Promise(resolve => setTimeout(resolve, 300));
 
-      // Create default categories
       const categories = DEFAULT_CATEGORIES.map(cat => ({
         name: cat.name,
         icon: cat.icon,
@@ -90,7 +89,6 @@ export function useHousehold() {
 
       if (catError) throw catError;
 
-      // Create category budgets for expense categories
       if (createdCategories) {
         const budgets = createdCategories
           .filter(cat => {
@@ -123,11 +121,11 @@ export function useHousehold() {
 
   const updateSalary = useMutation({
     mutationFn: async (monthly_salary: number) => {
-      if (!profile?.household_id) throw new Error('No household');
+      if (!effectiveHouseholdId) throw new Error('No household');
       const { error } = await supabase
         .from('households')
         .update({ monthly_salary } as any)
-        .eq('id', profile.household_id);
+        .eq('id', effectiveHouseholdId);
       if (error) throw error;
     },
     onSuccess: () => {

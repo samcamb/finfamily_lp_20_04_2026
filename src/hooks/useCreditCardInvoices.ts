@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffectiveHousehold } from '@/hooks/useEffectiveHousehold';
 import { useAllPaymentMethods } from './usePaymentMethods';
 import { addMonths, format, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -26,7 +26,7 @@ export interface CreditCardInvoice {
     label: string;
   };
   dueDate: Date;
-  invoiceMonth: string; // YYYY-MM-01 — first day of due month
+  invoiceMonth: string;
   transactions: {
     id: string;
     amount: number;
@@ -47,30 +47,25 @@ export interface CreditCardInvoice {
     installment_total?: number | null;
     is_paid: boolean;
     created_by_profile_id?: string | null;
+    acted_by_admin_id?: string | null;
     profile?: { first_name: string | null } | null;
   }[];
   total: number;
   paidAmount: number;
-  /** total - paidAmount, never negative */
   remaining: number;
   isPaid: boolean;
   isOpen: boolean;
   payments: InvoicePayment[];
 }
 
-/**
- * Builds the list of credit card invoices for a given month-of-due-date offset.
- * Groups transactions by `invoice_date` (cash-out date) and matches against
- * recorded payments in `credit_card_invoice_payments`.
- */
 export function useCreditCardInvoices(monthOffset: number = 0) {
-  const { profile } = useAuth();
+  const { effectiveHouseholdId } = useEffectiveHousehold();
   const { cards, accounts, wallets } = useAllPaymentMethods();
 
   const { data: invoices = [], isLoading } = useQuery({
-    queryKey: ['credit-card-invoices', profile?.household_id, monthOffset, cards.map(c => c.id).join(',')],
+    queryKey: ['credit-card-invoices', effectiveHouseholdId, monthOffset, cards.map(c => c.id).join(',')],
     queryFn: async () => {
-      if (!profile?.household_id || cards.length === 0) return [];
+      if (!effectiveHouseholdId || cards.length === 0) return [];
 
       const now = new Date();
       const targetMonth = addMonths(now, monthOffset);
@@ -80,7 +75,6 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
 
       const invoicesList: CreditCardInvoice[] = [];
 
-      // Helper to resolve source name
       const resolveSourceName = (id: string, type: string) => {
         if (type === 'bank_account') return accounts.find(a => a.id === id)?.name || 'Conta';
         if (type === 'wallet') return wallets.find(w => w.id === id)?.name || 'Carteira';
@@ -91,34 +85,31 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
         const closingDay = card.closing_day || 1;
         const dueDay = card.due_day || 10;
 
-        // Fetch transactions whose invoice_date falls in the selected due month
         const { data: transactions } = await supabase
           .from('transactions')
           .select(`
             id, amount, description, date, is_paid, invoice_date,
             installment_number, installment_total, installment_group_id,
-            category_id, payment_method_id, payment_method_type, created_by_profile_id,
+            category_id, payment_method_id, payment_method_type, created_by_profile_id, acted_by_admin_id,
             category:categories(id, name, icon, type),
             profile:profiles!transactions_created_by_profile_id_fkey(first_name)
           `)
-          .eq('household_id', profile.household_id)
+          .eq('household_id', effectiveHouseholdId)
           .eq('payment_method_id', card.id)
           .eq('payment_method_type', 'credit_card')
           .gte('invoice_date', format(dueMonthStart, 'yyyy-MM-dd'))
           .lte('invoice_date', format(dueMonthEnd, 'yyyy-MM-dd'))
           .order('date', { ascending: false });
 
-        // Total = expenses minus incomes (estornos/devoluções abatem)
         const total = (transactions || []).reduce((sum, t) => {
           const isIncome = (t.category as any)?.type === 'income';
           return sum + (isIncome ? -Number(t.amount) : Number(t.amount));
         }, 0);
 
-        // Fetch payments for this card + invoice month
         const { data: paymentsRaw } = await supabase
           .from('credit_card_invoice_payments')
           .select('id, amount_paid, paid_at, source_payment_method_id, source_payment_method_type, transaction_id')
-          .eq('household_id', profile.household_id)
+          .eq('household_id', effectiveHouseholdId)
           .eq('card_id', card.id)
           .eq('invoice_month', invoiceMonthKey)
           .order('paid_at', { ascending: false });
@@ -137,7 +128,6 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
         const remaining = Math.max(0, total - paidAmount);
         const isPaid = total > 0 && paidAmount >= total - 0.01;
 
-        // Determine the actual due date
         let dueDate: Date;
         if (transactions && transactions.length > 0 && transactions[0].invoice_date) {
           dueDate = new Date(transactions[0].invoice_date + 'T00:00:00');
@@ -181,7 +171,7 @@ export function useCreditCardInvoices(monthOffset: number = 0) {
 
       return invoicesList;
     },
-    enabled: !!profile?.household_id && cards.length > 0,
+    enabled: !!effectiveHouseholdId && cards.length > 0,
   });
 
   return { invoices, isLoading };
