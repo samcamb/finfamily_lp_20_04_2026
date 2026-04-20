@@ -132,8 +132,32 @@ export default function InvoiceDetail() {
 
   const handleDelete = async (id: string) => {
     await deleteTransaction.mutateAsync(id);
+    queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
     queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
     toast.success('Lançamento excluído');
+  };
+
+  const handleDeletePayment = async (paymentId: string, transactionId: string | null) => {
+    try {
+      // Reverter o lançamento espelho na conta de origem (se houver)
+      if (transactionId) {
+        await supabase.from('transactions').delete().eq('id', transactionId);
+      }
+      const { error } = await supabase
+        .from('credit_card_invoice_payments')
+        .delete()
+        .eq('id', paymentId);
+      if (error) throw error;
+
+      queryClient.invalidateQueries({ queryKey: ['credit-card-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['account-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['card-limit-used'] });
+      toast.success('Pagamento excluído');
+    } catch (e: any) {
+      console.error('Delete payment error:', e);
+      toast.error('Erro ao excluir pagamento');
+    }
   };
 
   return (
