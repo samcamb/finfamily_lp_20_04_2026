@@ -17,10 +17,6 @@ export default function Settings() {
   const { isParentOrAdmin } = usePermissions();
   const { isAdmin } = useAuth();
 
-export default function Settings() {
-  const [activeTab, setActiveTab] = useState('profile');
-  const { isParentOrAdmin } = usePermissions();
-
   return (
     <AppLayout>
       <div className="space-y-6">
