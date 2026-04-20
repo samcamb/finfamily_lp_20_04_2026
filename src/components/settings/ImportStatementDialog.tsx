@@ -168,18 +168,28 @@ export function ImportStatementDialog({ open, onOpenChange, accountType, account
       if ((data as any)?.error) throw new Error((data as any).error);
 
       const rawTxs = (data as any).transactions || [];
-      const txs: ParsedTx[] = rawTxs.map((t: any) => ({
-        amount: t.amount,
-        description: t.description,
-        categoryName: t.categoryName,
-        type: t.type,
-        date: t.date,
-        installment_total: t.installment_total ?? null,
-        installment_number: t.installment_number ?? (t.installment_total ? 1 : null),
-        installment_group_id: t.installment_group_id ?? null,
-        is_paid: t.is_paid ?? false,
-        selected: true,
-      }));
+      const txs: ParsedTx[] = rawTxs.map((t: any) => {
+        // Auto-detecta "(NN/MM)" na descrição se IA não enviou installment_number
+        let instCurrent = t.installment_number ?? null;
+        let instTotal = t.installment_total ?? null;
+        const m = String(t.description || '').match(/\((\d{1,2})\s*\/\s*(\d{1,2})\)/);
+        if (m) {
+          if (!instCurrent) instCurrent = parseInt(m[1], 10);
+          if (!instTotal) instTotal = parseInt(m[2], 10);
+        }
+        return {
+          amount: t.amount,
+          description: t.description,
+          categoryName: t.categoryName,
+          type: t.type,
+          date: t.date,
+          installment_total: instTotal,
+          installment_number: instCurrent ?? (instTotal ? 1 : null),
+          installment_group_id: t.installment_group_id ?? null,
+          is_paid: t.is_paid ?? false,
+          selected: true,
+        };
+      });
 
       if (txs.length === 0) {
         toast({ title: 'Nenhuma transação encontrada', variant: 'destructive' });
