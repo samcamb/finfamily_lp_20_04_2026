@@ -80,6 +80,17 @@ export default function Settings() {
             <NotificationsSettings />
           </TabsContent>
         </Tabs>
+
+        {isAdmin && (
+          <div className="pt-8 pb-2 flex justify-center">
+            <Link
+              to="/admin"
+              className="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
+            >
+              Admin
+            </Link>
+          </div>
+        )}
       </div>
     </AppLayout>
   );
